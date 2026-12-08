@@ -27,7 +27,7 @@
             </div>
         }
         <button class="conta-btn" type="button" aria-haspopup="menu" aria-expanded="@_menu" title="@(Compacto ? $"{Conta.Usuario} · {StatusCurto}" : null)" @onclick="() => _menu = !_menu">
-            <span class="conta-avatar @(Sincronizacao.Problema is not null || Conta.Offline ? "alerta" : "")">@Inicial</span>
+            <span class="conta-avatar">@Inicial<i class="conta-sinc @EstadoSinc" aria-hidden="true"></i></span>
             @if (!Compacto)
             {
                 <span class="conta-texto"><b>@Conta.Usuario</b><small>@StatusCurto</small></span>
@@ -53,6 +53,11 @@
         Sincronizacao.Problema is not null ? "Não sincronizado" :
         Sincronizacao.Sincronizando ? "Sincronizando…" :
         Sincronizacao.Ultima is DateTime u ? $"Sincronizado às {u:HH:mm}" : "Preparando…";
+
+    // Bolinha na diagonal do avatar: amarela sincronizando (ou preparando), verde sincronizado, vermelha com problema
+    private string EstadoSinc =>
+        Conta.Offline || Sincronizacao.Problema is not null ? "erro" :
+        Sincronizacao.Sincronizando || Sincronizacao.Ultima is null ? "sincronizando" : "ok";
 
     // Explicação completa, no topo do menu
     private string StatusCompleto =>

@@ -280,11 +280,19 @@ html.inativa .semaforo:not(:hover) button { background: #c9cbd0; box-shadow: ins
 .conta.compacta { margin-left: 4px; }
 .conta.compacta .conta-btn { padding: 2px; border-radius: 50%; }
 .conta-avatar {
-  display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%;
+  position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%;
   background: radial-gradient(circle at 50% 30%, #2a3f7e, #0b1330); color: #fff; font-weight: 700; font-size: 13px;
   box-shadow: 0 0 0 2px var(--window), 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, #c084fc);
 }
-.conta-avatar.alerta { box-shadow: 0 0 0 2px var(--window), 0 0 0 3.5px var(--warn); }
+/* Bolinha da sincronização na diagonal do avatar (ContaRodape.EstadoSinc): amarela, verde ou vermelha */
+.conta-sinc {
+  position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%;
+  background: #34c759; box-shadow: 0 0 0 2px var(--window); transition: background .25s;
+}
+.conta-sinc.sincronizando { background: #ffc400; animation: conta-sinc-pulsa 1.1s ease-in-out infinite; }
+.conta-sinc.erro { background: #ff3b30; }
+@keyframes conta-sinc-pulsa { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .conta-sinc.sincronizando { animation: none; } }
 .conta-avatar.vazio { background: var(--surface-2); color: var(--accent); border: 1px solid var(--border); }
 .conta-avatar svg { width: 17px; height: 17px; }
 .conta-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
