@@ -448,6 +448,14 @@
                                 <button class="btn sm primary" type="button" @onclick="() => MarcarEpisodio(d, pt, pe, true)">Marcar como visto</button>
                             </div>
                         }
+                        else if (d.Status != "concluido")
+                        {
+                            @* Tudo visto, mas pode sair episódio novo (séries semanais): concluir é decisão de quem assiste *@
+                            <div class="episodio-proximo">
+                                <span><small class="muted">Tudo visto até agora.</small> Acabou de vez?</span>
+                                <button class="btn sm primary" type="button" @onclick="() => Concluir(d)">Marcar como concluído</button>
+                            </div>
+                        }
                         @foreach (var t in d.Temporadas)
                         {
                             var vistosT = t.Episodios.Count(e => vistos.Contains(EpisodioEntretenimento.ChaveDe(t.Numero, e.Numero)));
@@ -629,8 +637,9 @@
         Marcar(d, t.Episodios.Select(e => EpisodioEntretenimento.ChaveDe(t.Numero, e.Numero)), visto);
 
     /// <summary>
-    /// Marca/desmarca e acerta o status: o primeiro visto põe "Em andamento", o último põe "Concluído"
-    /// e desmarcar algum de uma série concluída volta para "Em andamento".
+    /// Marca/desmarca e acerta o status: o primeiro visto põe "Em andamento" e desmarcar algum de uma
+    /// série concluída volta para "Em andamento". Ver tudo não conclui sozinho: tem série que ainda
+    /// lança episódio toda semana, então "Concluído" é o usuário quem põe (<see cref="Concluir"/>).
     /// </summary>
     private void Marcar(ItemEntretenimento d, IEnumerable<string> chaves, bool visto)
     {
@@ -642,13 +651,7 @@
         d.EpisodiosVistos = vistos.OrderBy(c => c, Comparer<string>.Create(CompararChaves)).ToList();
 
         var assistidos = d.EpisodiosAssistidos();
-        if (assistidos == total && total > 0 && d.Status != "concluido")
-        {
-            d.Status = "concluido";
-            d.Data = Hoje;
-            Toast.Ok($"Todos os episódios vistos: \"{d.Titulo}\" está em Concluídos.{(d.Nota is null ? " Que tal dar uma nota?" : "")}");
-        }
-        else if (assistidos > 0 && d.Status == "quero")
+        if (assistidos > 0 && d.Status == "quero")
         {
             d.Status = "andamento";
             d.Data = Hoje;
@@ -658,7 +661,18 @@
             d.Status = "andamento";
         // A temporada do próximo fica aberta
         if (visto && d.ProximoEpisodio() is (var t, _)) _temporadasAbertas.Add(t.Numero);
+        if (visto && assistidos == total && total > 0 && !estavaCompleto && d.Status != "concluido")
+            Toast.Ok($"Todos os episódios vistos até agora. Se \"{d.Titulo}\" acabou, marque como concluído.");
         Store.Salvar();
+    }
+
+    /// <summary>Botão "Marcar como concluído" do detalhe, quando já viu todos os episódios carregados.</summary>
+    private void Concluir(ItemEntretenimento d)
+    {
+        d.Status = "concluido";
+        d.Data = Hoje;
+        Store.Salvar();
+        Toast.Ok($"\"{d.Titulo}\" está em Concluídos.{(d.Nota is null ? " Que tal dar uma nota?" : "")}");
     }
 
     // "2x10" depois de "2x9": ordena pelos números, não pelo texto
