@@ -48,7 +48,7 @@ public sealed class BandejaService : IDisposable
         _icone = new Forms.NotifyIcon
         {
             Icon = _iconeOriginal,
-            Text = "CrankoHub",
+            Text = Identidade.Nome,
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -57,7 +57,7 @@ public sealed class BandejaService : IDisposable
         _icone.BalloonTipClicked += (_, _) => AoAbrir?.Invoke(_linkDoBalao);
     }
 
-    private const string IdApp = "CrankoHub";
+    private static readonly string IdApp = Identidade.Dev ? "CrankoHub.Dev" : "CrankoHub";
 
     /// <summary>
     /// Dá ao processo uma identidade própria (AppUserModelID) com nome e ícone registrados em HKCU.
@@ -68,7 +68,7 @@ public sealed class BandejaService : IDisposable
     private static void RegistrarIdentidade(byte[] ico)
     {
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ico))[..10].ToLowerInvariant();
-        var pasta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrankoHub");
+        var pasta = ConfigLocal.Pasta;
         Directory.CreateDirectory(pasta);
         var png = Path.Combine(pasta, $"icone-notificacao-{hash}.png");
         if (!File.Exists(png))
@@ -81,7 +81,7 @@ public sealed class BandejaService : IDisposable
         }
         using (var chave = Microsoft.Win32.Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{IdApp}"))
         {
-            chave.SetValue("DisplayName", "CrankoHub");
+            chave.SetValue("DisplayName", Identidade.Nome);
             chave.SetValue("IconUri", png);
         }
         SetCurrentProcessExplicitAppUserModelID(IdApp);
@@ -156,7 +156,7 @@ public sealed class BandejaService : IDisposable
                 g.DrawIcon(icone, new System.Drawing.Rectangle(8, y, lado, lado));
             using var negrito = new System.Drawing.Font(Font.FontFamily, 10.5f, System.Drawing.FontStyle.Bold);
             var areaNome = new System.Drawing.Rectangle(8 + lado + 8, 0, Width - lado - 24, Height);
-            Forms.TextRenderer.DrawText(g, "CrankoHub", negrito, areaNome, System.Drawing.Color.FromArgb(29, 29, 31),
+            Forms.TextRenderer.DrawText(g, Identidade.Nome, negrito, areaNome, System.Drawing.Color.FromArgb(29, 29, 31),
                 Forms.TextFormatFlags.VerticalCenter | Forms.TextFormatFlags.Left | Forms.TextFormatFlags.NoPadding);
             var areaVersao = new System.Drawing.Rectangle(0, 0, Width - 10, Height);
             Forms.TextRenderer.DrawText(g, _versao, Font, areaVersao, System.Drawing.Color.FromArgb(134, 134, 139),

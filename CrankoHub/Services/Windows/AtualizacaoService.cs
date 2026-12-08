@@ -42,7 +42,7 @@ public class AtualizacaoService(ArmazenamentoService store, BandejaService bande
     /// Pelo Visual Studio o CrankoHub.dll fica ao lado do .exe; no publicado ele está dentro do .exe.
     /// (Assembly.Location não serve: com IncludeAllContentForSelfExtract ela aponta para a pasta extraída.)
     /// </summary>
-    public static bool PodeInstalar => Environment.ProcessPath is string exe && !File.Exists(Path.ChangeExtension(exe, ".dll"));
+    public static bool PodeInstalar => !Identidade.Dev && Environment.ProcessPath is string exe && !File.Exists(Path.ChangeExtension(exe, ".dll"));
 
     public static string Texto(Version v) => v.ToString(3);
 
@@ -127,6 +127,7 @@ public class AtualizacaoService(ArmazenamentoService store, BandejaService bande
     /// <summary>Verifica sozinho uma vez por dia (logo depois de abrir e, com o app na bandeja, a cada 6 h).</summary>
     public void Iniciar()
     {
+        if (Identidade.Dev) return; // a Dev não se atualiza: as versões do GitHub são do oficial
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _timer.Tick += async (_, _) =>
         {

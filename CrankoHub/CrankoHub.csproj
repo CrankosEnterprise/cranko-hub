@@ -21,6 +21,21 @@
     <ApplicationIcon>Assets\icone.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!--
+    Versão de desenvolvimento ("CrankoHub Dev"): o build Debug roda ao lado do CrankoHub oficial instalado,
+    com pasta de dados, instância única, ícone e identidade próprios (ver Services/Comum/Identidade.cs).
+    Para forçar: -p:CrankoDev=true (ou false). O publish Release continua sendo o oficial.
+  -->
+  <PropertyGroup>
+    <CrankoDev Condition="'$(CrankoDev)' == '' And '$(Configuration)' == 'Debug'">true</CrankoDev>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(CrankoDev)' == 'true'">
+    <DefineConstants>$(DefineConstants);DEV</DefineConstants>
+    <ApplicationIcon>Assets\icone-dev.ico</ApplicationIcon>
+    <AssemblyTitle>CrankoHub Dev</AssemblyTitle>
+    <Product>CrankoHub Dev</Product>
+  </PropertyGroup>
+
   <!-- Publicação: um único .exe autossuficiente para Windows x64 (aplicado apenas no dotnet publish) -->
   <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -51,8 +66,12 @@
     <PackageReference Include="SkiaSharp" Version="4.154.0" />
   </ItemGroup>
 
-  <ItemGroup>
+  <!-- Na Dev, o ícone com o selo "DEV" fica no mesmo endereço (Assets/icone.ico): janela e bandeja não mudam -->
+  <ItemGroup Condition="'$(CrankoDev)' != 'true'">
     <Resource Include="Assets\icone.ico" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CrankoDev)' == 'true'">
+    <Resource Include="Assets\icone-dev.ico" Link="Assets\icone.ico" />
   </ItemGroup>
 
   <!--

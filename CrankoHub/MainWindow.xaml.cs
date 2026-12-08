@@ -24,6 +24,7 @@ public partial class MainWindow : Window
         // Com o vidro, o WebView nasce transparente: a barra do topo (sem fundo no CSS) mostra a moldura translúcida
         if (VidroDisponivel) Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000");
         InitializeComponent();
+        Title = Identidade.Nome; // barra de tarefas e Alt+Tab
 
         var janela = App.Servicos.GetRequiredService<JanelaService>();
         // A página desenha o semáforo e serve de barra de título (Layout/LayoutPrincipal.razor)

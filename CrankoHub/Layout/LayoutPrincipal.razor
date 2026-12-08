@@ -180,6 +180,10 @@
     private RenderFragment Marca => @<a class="marca" href="" title="Início">
         <span class="logo">@Icones.Logo</span>
         <span class="marca-palavra">CRANKO<b>HUB</b></span>
+        @if (Identidade.Dev)
+        {
+            <span class="selo-dev" title="Versão de desenvolvimento (build local)">DEV</span>
+        }
     </a>;
 
     // O Início tem o cabeçalho próprio (saudação e resumo do dia)

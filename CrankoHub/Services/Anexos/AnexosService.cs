@@ -72,7 +72,7 @@ public class AnexosService(SupabaseCliente supabase, ContaService conta)
         if (!File.Exists(local)) await Baixar(a, local);
 
         var nome = NomeSeguro(a.Formato == "webp" ? Path.ChangeExtension(a.Nome, ".webp") : a.Nome);
-        var pasta = Path.Combine(Path.GetTempPath(), "CrankoHub", "anexos", a.Id);
+        var pasta = Path.Combine(Path.GetTempPath(), Identidade.Id, "anexos", a.Id);
         var destino = Path.Combine(pasta, nome);
         return await Task.Run(() =>
         {

@@ -8,6 +8,10 @@
         <div class="login-marca">
             <span class="logo">@Icones.Logo</span>
             <span>CrankoHub</span>
+            @if (Identidade.Dev)
+            {
+                <span class="selo-dev">DEV</span>
+            }
         </div>
         @if (!ContaService.Configurado)
         {

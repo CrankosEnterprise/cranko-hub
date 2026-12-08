@@ -50,7 +50,7 @@
                     <label class="check"><input type="checkbox" checked="@cfg.MinimizarParaBandeja" @onchange="@(e => Mudar(e, v => cfg.MinimizarParaBandeja = v))"> Ao fechar a janela, continuar rodando na bandeja</label>
                 }
                 <label class="check"><input type="checkbox" checked="@cfg.Avisos" @onchange="@(e => Mudar(e, v => cfg.Avisos = v))"> Mostrar notificações (manutenção, documentos, assinaturas, peso, backup)</label>
-                @if (!Android)
+                @if (!Android && !Identidade.Dev)
                 {
                     <label class="check"><input type="checkbox" checked="@(ConfigLocal.Atual.IniciarComWindows == true)" @onchange="MudarInicioWindows"> Iniciar com o Windows (abre direto na bandeja)</label>
                 }
@@ -63,7 +63,7 @@
 
         <section class="card">
             <div class="card-head">
-                <div><h2>Atualizações</h2><p>Versão instalada: <b>@AtualizacaoService.Texto(AtualizacaoService.VersaoAtual)</b>. As versões novas vêm do Releases do GitHub (<b>CrankosEnterprise/cranko-hub</b>).</p></div>
+                <div><h2>Atualizações</h2><p>Versão instalada: <b>@AtualizacaoService.Texto(AtualizacaoService.VersaoAtual)</b>. As versões novas vêm do Releases do GitHub (<b>CrankosEnterprise/cranko-hub</b>).@if (Identidade.Dev) { <text> Esta é a <b>versão de desenvolvimento</b>: ela não se atualiza nem inicia com o Windows (isso fica com o CrankoHub oficial).</text> }</p></div>
                 <label class="check"><input type="checkbox" checked="@cfg.VerificarAtualizacoes" @onchange="@(e => Mudar(e, v => cfg.VerificarAtualizacoes = v))"> Verificar sozinho</label>
             </div>
             @if (Atualizacao.Disponivel is { } nova)

@@ -9,7 +9,7 @@ namespace CrankoHub.Services;
 public class ConfigLocal
 {
     public static readonly string Pasta = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrankoHub");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Identidade.Id);
 
     private static readonly string Caminho = Path.Combine(Pasta, "local.json");
 

@@ -215,6 +215,8 @@ html.inativa .semaforo:not(:hover) button { background: #c9cbd0; box-shadow: ins
 .logo .lm-h-lado { stroke: #4a5aa8; }
 .marca-palavra { font-size: 12.5px; font-weight: 300; letter-spacing: .26em; white-space: nowrap; }
 .marca-palavra b { font-weight: 800; }
+/* Selo da versão de desenvolvimento (CrankoHub Dev, ver Services/Comum/Identidade.cs): o mesmo âmbar do ícone */
+.selo-dev { flex: none; padding: 2px 7px; border-radius: 999px; background: #ffb020; color: #0e1228; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; line-height: 1.4; }
 
 /* Menu das áreas: cápsula; o item aberto fica escuro (claro) ou aceso na cor do módulo (escuro) */
 .menu { display: flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--menu-bg); box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, .04); min-width: 0; }

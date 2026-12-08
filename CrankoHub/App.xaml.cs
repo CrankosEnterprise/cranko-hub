@@ -9,8 +9,8 @@ namespace CrankoHub;
 
 public partial class App : Application
 {
-    private const string NomeMutex = "CrankoHub-instancia-unica";
-    private const string NomeSinal = "CrankoHub-mostrar-janela";
+    private static readonly string NomeMutex = Identidade.Id + "-instancia-unica";
+    private static readonly string NomeSinal = Identidade.Id + "-mostrar-janela";
 
     private Mutex? _instancia;
     private MainWindow? _janela;
@@ -126,7 +126,7 @@ public partial class App : Application
     {
         MessageBox.Show(
             $"Ocorreu um erro inesperado:\n\n{e.Exception.Message}",
-            "CrankoHub",
+            Identidade.Nome,
             MessageBoxButton.OK,
             MessageBoxImage.Error);
         e.Handled = true;
