@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using CrankoHub.Services;
 using Microsoft.AspNetCore.Components.WebView.Wpf;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace CrankoHub;
 
@@ -68,6 +69,7 @@ public partial class App : Application
     {
         var servicos = new ServiceCollection();
         servicos.AddWpfBlazorWebView();
+        servicos.AddLogging(log => log.AddProvider(new LogEmArquivo()));
 #if DEBUG
         servicos.AddBlazorWebViewDeveloperTools();
 #endif
