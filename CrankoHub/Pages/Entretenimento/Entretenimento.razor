@@ -273,6 +273,10 @@
             {
                 <div class="preview">@_erroBusca</div>
             }
+            @if (_buscando || _escolhendo)
+            {
+                <BarraCarga Progresso="_progressoBusca" Texto="@(_escolhendo ? "Buscando os detalhes..." : "Buscando...")" />
+            }
             @if (_resultados.Count > 0)
             {
                 <div class="resultados">
@@ -299,11 +303,7 @@
                     }
                 </div>
             }
-            else if (_buscando)
-            {
-                <p class="muted">Buscando...</p>
-            }
-            else if (_buscou && _erroBusca is null)
+            else if (!_buscando && _buscou && _erroBusca is null)
             {
                 <p class="muted">Nada encontrado. Tente outro título, outro tipo ou cadastre manualmente.</p>
             }
@@ -434,9 +434,16 @@
                                 title="@(total > 0 ? "Buscar episódios novos e atualizar os nomes" : null)">
                             @(carregando ? "Carregando..." : total > 0 ? "Atualizar" : "Carregar episódios")</button>
                     </div>
+                    @if (carregando)
+                    {
+                        <BarraCarga Progresso="_progressoEpisodios" Texto="Buscando as temporadas..." />
+                    }
                     @if (total == 0)
                     {
-                        <p class="muted">@(carregando ? "Buscando as temporadas..." : $"Carregue a lista para marcar o que já assistiu. Se for um filme, não há episódios.")</p>
+                        @if (!carregando)
+                        {
+                            <p class="muted">Carregue a lista para marcar o que já assistiu. Se for um filme, não há episódios.</p>
+                        }
                     }
                     else
                     {
@@ -578,7 +585,21 @@
 
     // Episódios: item carregando agora e temporadas abertas no detalhe
     private string? _carregandoEpisodios;
+    private ProgressoCarga? _progressoEpisodios;
     private readonly HashSet<int> _temporadasAbertas = [];
+
+    /// <summary>Andamento que chega do serviço: guarda e redesenha (descarta o de uma carga já cancelada).</summary>
+    private IProgress<ProgressoCarga> Andamento(Action<ProgressoCarga> guardar, CancellationToken ct = default) =>
+        new ProgressoCarga.Repasse(p =>
+        {
+            if (ct.IsCancellationRequested) return;
+            _ = InvokeAsync(() =>
+            {
+                if (ct.IsCancellationRequested) return;
+                guardar(p);
+                StateHasChanged();
+            });
+        });
 
     private static string CodigoEp(TemporadaEntretenimento t, EpisodioEntretenimento e) => $"T{t.Numero}E{e.Numero}";
 
@@ -603,11 +624,12 @@
     {
         if (_carregandoEpisodios is not null) return;
         _carregandoEpisodios = e.Id;
+        _progressoEpisodios = null;
         StateHasChanged();
         try
         {
             var antes = e.TotalEpisodios();
-            var temporadas = await Busca.Episodios(e);
+            var temporadas = await Busca.Episodios(e, Andamento(p => _progressoEpisodios = p));
             if (temporadas is null)
             {
                 if (avisar) Toast.Erro("Não foram encontrados episódios para este título.");
@@ -626,6 +648,7 @@
         finally
         {
             _carregandoEpisodios = null;
+            _progressoEpisodios = null;
             StateHasChanged();
         }
     }
@@ -701,6 +724,7 @@
     private bool _temMais;
     private List<string> _geralComMais = [];   // categorias da busca geral que ainda têm páginas
     private CancellationTokenSource? _ctsBusca;
+    private ProgressoCarga? _progressoBusca;   // andamento da busca ou do "Detalhar" do resultado escolhido
 
     private string _fCategoria = "filme", _fTitulo = "", _fAno = "", _fStatus = "quero", _fCriadores = "", _fGeneros = "", _fSinopse = "", _fObs = "";
     private DateOnly? _fData;
@@ -814,11 +838,13 @@
     private async Task CarregarPagina(string termo, int pagina, CancellationToken ct)
     {
         List<ResultadoBusca> novos;
+        // Busca geral: a barra anda a cada categoria que responde. Uma categoria só é uma chamada: não dá para medir.
+        _progressoBusca = _buscaCategoria == Geral ? null : new(null, $"Buscando em {CategoriaEntretenimento.Buscar(_buscaCategoria).Nome}...");
         try
         {
             if (_buscaCategoria == Geral)
             {
-                var g = await Busca.BuscarGeral(termo, pagina, pagina == 1 ? null : _geralComMais, ct);
+                var g = await Busca.BuscarGeral(termo, pagina, pagina == 1 ? null : _geralComMais, Andamento(p => _progressoBusca = p, ct), ct);
                 novos = g.Itens;
                 _geralComMais = g.ComMais;
                 _temMais = g.ComMais.Count > 0;
@@ -859,9 +885,12 @@
         if (existente is not null && !await Dialogo.Confirmar($"\"{existente.Titulo}\" já está na sua estante.\nAdicionar de novo (ex.: assistiu outra vez)?")) return;
         _ctsBusca?.Cancel();
         _escolhendo = true;
+        _buscando = false;
+        _progressoBusca = null;
         StateHasChanged();
-        r = await Busca.Detalhar(r);
+        r = await Busca.Detalhar(r, Andamento(p => _progressoBusca = p));
         _escolhendo = false;
+        _progressoBusca = null;
         AbrirFormulario(null, r);
     }
 

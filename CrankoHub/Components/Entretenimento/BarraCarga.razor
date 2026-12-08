@@ -1,0 +1,24 @@
+@namespace CrankoHub.Components
+@* Barra de andamento de uma carga (episódios, busca): a etapa em texto e quanto já foi. Sem fração, a barra fica indo e voltando. *@
+
+<div class="carga" role="progressbar" aria-label="@Progresso?.Etapa"
+     aria-valuemin="0" aria-valuemax="100" aria-valuenow="@(Pct is int p ? p.ToString() : null)">
+    <div class="carga-trilho @(Pct is null ? "indeterminada" : "")"><i style="@(Pct is int w ? $"width:{Math.Max(w, 3)}%" : null)"></i></div>
+    <div class="carga-legenda">
+        <span>@(Progresso?.Etapa ?? Texto)</span>
+        @if (Pct is int pct)
+        {
+            <b>@pct%</b>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Último andamento recebido; nulo antes do primeiro (mostra <see cref="Texto"/> com a barra indo e voltando).</summary>
+    [Parameter] public ProgressoCarga? Progresso { get; set; }
+
+    /// <summary>Texto enquanto ainda não chegou nenhum andamento.</summary>
+    [Parameter] public string Texto { get; set; } = "Carregando...";
+
+    private int? Pct => Progresso?.Fracao is double f ? (int)Math.Round(100 * Math.Clamp(f, 0, 1)) : null;
+}

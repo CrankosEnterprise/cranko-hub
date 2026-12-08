@@ -78,13 +78,27 @@ public partial class EntretenimentoBusca(HttpClient http, ArmazenamentoService s
     /// Busca em todas as categorias ao mesmo tempo e mistura os resultados, com os títulos mais parecidos primeiro.
     /// <paramref name="somente"/> limita às categorias que ainda têm páginas (para o "Ver mais").
     /// </summary>
-    public async Task<PaginaGeral> BuscarGeral(string termo, int pagina = 1, IReadOnlyCollection<string>? somente = null, CancellationToken ct = default)
+    /// <param name="progresso">A cada categoria que responde: quantas já vieram e quais ainda faltam.</param>
+    public async Task<PaginaGeral> BuscarGeral(string termo, int pagina = 1, IReadOnlyCollection<string>? somente = null,
+        IProgress<ProgressoCarga>? progresso = null, CancellationToken ct = default)
     {
         var cats = CategoriasGeral.Where(c => somente is null || somente.Contains(c.Chave)).ToList();
+        var faltam = cats.ToList();
+        void Avisar() => progresso?.Report(new((double)(cats.Count - faltam.Count) / Math.Max(1, cats.Count),
+            faltam.Count == 0 ? "Pronto" : "Buscando em " + string.Join(", ", faltam.Select(c => c.Nome))));
+        Avisar();
         var respostas = await Task.WhenAll(cats.Select(async c =>
         {
             try { return (Cat: c, Pagina: await Buscar(c, termo, pagina, ct), Erro: (BuscaException?)null); }
             catch (BuscaException e) { return (Cat: c, Pagina: (PaginaBusca?)null, Erro: e); }
+            finally
+            {
+                lock (faltam)
+                {
+                    faltam.Remove(c);
+                    if (!ct.IsCancellationRequested) Avisar();
+                }
+            }
         }));
         // Só reclama se nenhuma fonte respondeu
         if (respostas.Length > 0 && respostas.All(r => r.Erro is not null)) throw respostas[0].Erro!;
@@ -107,8 +121,10 @@ public partial class EntretenimentoBusca(HttpClient http, ArmazenamentoService s
     }
 
     /// <summary>Completa o resultado escolhido com o que a busca não traz (diretor, estúdio, sinopse...).</summary>
-    public async Task<ResultadoBusca> Detalhar(ResultadoBusca r)
+    /// <param name="progresso">Etapas (a Wikipedia faz até 4 chamadas: resumo, Wikidata, nomes e pôster).</param>
+    public async Task<ResultadoBusca> Detalhar(ResultadoBusca r, IProgress<ProgressoCarga>? progresso = null)
     {
+        progresso?.Report(new(r.Fonte == "wikipedia" ? 0 : null, "Buscando os detalhes"));
         try
         {
             switch (r.Fonte)
@@ -124,7 +140,7 @@ public partial class EntretenimentoBusca(HttpClient http, ArmazenamentoService s
                     return r with { Generos = generos ?? r.Generos, Criadores = criadores ?? r.Criadores, Sinopse = Texto(j["overview"]) ?? r.Sinopse };
                 }
                 case "wikipedia":
-                    return await DetalharWikipedia(r);
+                    return await DetalharWikipedia(r, progresso);
                 case "rawg":
                 {
                     var j = await Get($"https://api.rawg.io/api/games/{r.FonteId}?key={Uri.EscapeDataString(ChaveRawg() ?? "")}");
@@ -238,8 +254,9 @@ public partial class EntretenimentoBusca(HttpClient http, ArmazenamentoService s
         paginas.Any(p => p.TemMais));
 
     // Resumo da Wikipedia + direção/criação, gêneros e data da Wikidata (e pôster do TVmaze para séries)
-    private async Task<ResultadoBusca> DetalharWikipedia(ResultadoBusca r)
+    private async Task<ResultadoBusca> DetalharWikipedia(ResultadoBusca r, IProgress<ProgressoCarga>? progresso)
     {
+        progresso?.Report(new(0, "Lendo o resumo na Wikipedia"));
         var pagina = (await Get(UrlWikipedia($"pageids={r.FonteId}&prop=extracts|pageprops&exintro=1&explaintext=1&exsentences=4&ppprop=wikibase_item")))
             ["query"]?["pages"]?[0];
         var resumo = Texto(pagina?["extract"]);
@@ -248,6 +265,7 @@ public partial class EntretenimentoBusca(HttpClient http, ArmazenamentoService s
         r = r with { Sinopse = resumo ?? r.Sinopse, Titulo = tituloBr ?? r.Titulo };
         if (Texto(pagina?["pageprops"]?["wikibase_item"]) is not string qid) return r;
 
+        progresso?.Report(new(0.25, "Buscando direção, gêneros e ano na Wikidata"));
         var claims = (await Get($"https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims&ids={qid}"))
             ["entities"]?[qid]?["claims"];
         List<string> Itens(params string[] props) => props
@@ -257,6 +275,7 @@ public partial class EntretenimentoBusca(HttpClient http, ArmazenamentoService s
         // Direção (filmes), criação (séries) ou desenvolvimento (jogos)
         var criadores = Itens("P57", "P170", "P178").Take(3).ToList();
         var generos = Itens("P136").Take(3).ToList();
+        progresso?.Report(new(0.5, "Traduzindo os nomes"));
         var nomes = await NomesWikidata(criadores.Concat(generos));
         string? Nomes(List<string> ids) => Juntar(ids.Select(id => nomes.GetValueOrDefault(id)));
 
@@ -268,7 +287,12 @@ public partial class EntretenimentoBusca(HttpClient http, ArmazenamentoService s
 
         var capa = r.UrlCapa;
         if (claims?["P8600"]?[0]?["mainsnak"]?["datavalue"]?["value"] is JsonNode tvmaze && Texto(tvmaze) is string idTvmaze)
-            try { capa = Texto((await Get($"https://api.tvmaze.com/shows/{idTvmaze}"))["image"]?["original"]) ?? capa; } catch { }
+            try
+            {
+                progresso?.Report(new(0.75, "Buscando o pôster"));
+                capa = Texto((await Get($"https://api.tvmaze.com/shows/{idTvmaze}"))["image"]?["original"]) ?? capa;
+            }
+            catch { }
 
         return r with { Ano = ano ?? r.Ano, Criadores = Nomes(criadores) ?? r.Criadores, Generos = Nomes(generos) ?? r.Generos, UrlCapa = capa };
     }

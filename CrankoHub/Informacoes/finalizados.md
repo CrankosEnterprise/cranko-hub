@@ -321,6 +321,7 @@ Séries, animes e animações em série trazem as temporadas e os episódios, e 
 
 - **Detalhe do item:** seção **Temporadas e episódios** com progresso ("12 de 24 episódios"), o **próximo episódio** com "Marcar como visto", e uma lista por temporada (abre e fecha) com caixinha em cada episódio e "Marcar todos"/"Desmarcar". Abre na temporada do próximo episódio.
 - **Status automático:** o primeiro episódio visto passa de "Quero ver" para "Em andamento"; ver o último **não conclui sozinho** (tem série que lança episódio toda semana): o detalhe mostra "Tudo visto até agora" com o botão **Marcar como concluído** (que põe a data de hoje); desmarcar um episódio de uma série concluída volta para "Em andamento" (a nota fica guardada).
+- **Barra de andamento** (`BarraCarga`, com `ProgressoCarga` vindo do serviço) ao carregar/atualizar os episódios (etapa + %: temporadas do TMDB em lotes, temporadas do AniList e páginas de nomes do MyAnimeList, o mais demorado), na busca geral (anda a cada categoria que responde e diz quais faltam) e ao escolher um resultado da Wikipedia (resumo, Wikidata, nomes, pôster). Busca numa categoria só é uma chamada: a barra fica indo e voltando.
 - **Estante:** itens em andamento mostram uma barrinha de progresso na capa e o próximo episódio ("T2E15").
 - **Fontes** (`Services/Entretenimento/EntretenimentoEpisodios.cs`, parte do `EntretenimentoBusca`):
   - Com chave do TMDB: `tv/{id}` + temporadas em lote (`append_to_response`), nomes em português. A temporada 0 (especiais) fica de fora.

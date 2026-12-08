@@ -26,18 +26,20 @@ public partial class EntretenimentoBusca
     /// Busca as temporadas e episódios do item. Devolve null quando não acha (ou quando é um filme).
     /// Episódios que ainda não foram ao ar ficam de fora (entram no "Atualizar" depois que estrearem).
     /// </summary>
-    public async Task<List<TemporadaEntretenimento>?> Episodios(ItemEntretenimento item, CancellationToken ct = default)
+    /// <param name="progresso">Andamento para a barra da tela (temporadas e páginas de nomes já buscadas).</param>
+    public async Task<List<TemporadaEntretenimento>?> Episodios(ItemEntretenimento item, IProgress<ProgressoCarga>? progresso = null, CancellationToken ct = default)
     {
         if (!CategoriaEntretenimento.Buscar(item.Categoria).TemEpisodios || item.Fonte == "tmdb-movie") return null;
         try
         {
             var temporadas = item.Fonte switch
             {
-                "tmdb-tv" when ChaveTmdb() is not null => await EpisodiosTmdb(item.FonteId!, ct),
-                "anilist" when int.TryParse(item.FonteId, out var id) => await EpisodiosAniList(id, ct),
-                "wikipedia" => await EpisodiosWikipedia(item, ct),
-                _ => await EpisodiosPorTitulo(item, ct),
+                "tmdb-tv" when ChaveTmdb() is not null => await EpisodiosTmdb(item.FonteId!, progresso, ct),
+                "anilist" when int.TryParse(item.FonteId, out var id) => await EpisodiosAniList(id, progresso, ct),
+                "wikipedia" => await EpisodiosWikipedia(item, progresso, ct),
+                _ => await EpisodiosPorTitulo(item, progresso, ct),
             };
+            progresso?.Report(new(1, "Pronto"));
             temporadas?.RemoveAll(t => t.Episodios.Count == 0);
             return temporadas is { Count: > 0 } ? temporadas : null;
         }
@@ -55,17 +57,22 @@ public partial class EntretenimentoBusca
 
     // ---- TMDB ----
 
-    private async Task<List<TemporadaEntretenimento>> EpisodiosTmdb(string id, CancellationToken ct)
+    private async Task<List<TemporadaEntretenimento>> EpisodiosTmdb(string id, IProgress<ProgressoCarga>? progresso, CancellationToken ct)
     {
+        progresso?.Report(new(0, "Buscando a série"));
         var serie = await Get(UrlTmdb($"tv/{id}", ""), Bearer(), ct);
         var numeros = (serie["seasons"]?.AsArray() ?? [])
             .Select(s => (Numero: (int?)s?["season_number"] ?? 0, Nome: Texto(s?["name"])))
             .Where(s => s.Numero > 0) // a 0 é a de "Especiais"
             .ToList();
         var temporadas = new List<TemporadaEntretenimento>();
-        // O TMDB junta até 20 temporadas numa chamada só (append_to_response)
-        foreach (var lote in numeros.Chunk(20))
+        // O TMDB junta até 20 temporadas numa chamada só (append_to_response). Passos: a série + cada lote.
+        var lotes = numeros.Chunk(20).ToList();
+        foreach (var (lote, i) in lotes.Select((l, i) => (l, i)))
         {
+            progresso?.Report(new((i + 1.0) / (lotes.Count + 1), numeros.Count == 1 ? "Carregando a temporada"
+                : lotes.Count > 1 ? $"Carregando as temporadas {lote[0].Numero} a {lote[^1].Numero} de {numeros.Count}"
+                : $"Carregando as {numeros.Count} temporadas"));
             var j = await Get(UrlTmdb($"tv/{id}", "append_to_response=" + string.Join(',', lote.Select(s => $"season/{s.Numero}"))), Bearer(), ct);
             foreach (var (numero, nome) in lote)
             {
@@ -85,8 +92,9 @@ public partial class EntretenimentoBusca
 
     // ---- TVmaze (sem chave) ----
 
-    private async Task<List<TemporadaEntretenimento>> EpisodiosTvmaze(string id, CancellationToken ct)
+    private async Task<List<TemporadaEntretenimento>> EpisodiosTvmaze(string id, IProgress<ProgressoCarga>? progresso, CancellationToken ct)
     {
+        progresso?.Report(new(0, "Carregando os episódios"));
         var j = await Get($"https://api.tvmaze.com/shows/{Uri.EscapeDataString(id)}/episodes", ct: ct);
         return (j.AsArray())
             .Where(e => e?["number"]?.GetValueKind() == JsonValueKind.Number) // especiais vêm sem número
@@ -102,49 +110,58 @@ public partial class EntretenimentoBusca
     }
 
     /// <summary>Série achada pela Wikipedia: o ID do TVmaze está na Wikidata (o mesmo usado para o pôster).</summary>
-    private async Task<List<TemporadaEntretenimento>?> EpisodiosWikipedia(ItemEntretenimento item, CancellationToken ct)
+    private async Task<List<TemporadaEntretenimento>?> EpisodiosWikipedia(ItemEntretenimento item, IProgress<ProgressoCarga>? progresso, CancellationToken ct)
     {
+        progresso?.Report(new(0, "Procurando a série na Wikipedia"));
         var pagina = (await Get(UrlWikipedia($"pageids={Uri.EscapeDataString(item.FonteId ?? "")}&prop=pageprops&ppprop=wikibase_item"), ct: ct))
             ["query"]?["pages"]?[0];
+        var resto = ProgressoCarga.Parte(progresso, 2 / 3.0, 1);
         if (Texto(pagina?["pageprops"]?["wikibase_item"]) is string qid)
         {
+            progresso?.Report(new(1 / 3.0, "Procurando a série na Wikidata"));
             var claims = (await Get($"https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims&ids={qid}", ct: ct))
                 ["entities"]?[qid]?["claims"];
             if (Texto(claims?["P8600"]?[0]?["mainsnak"]?["datavalue"]?["value"]) is string idTvmaze)
-                return await EpisodiosTvmaze(idTvmaze, ct);
+                return await EpisodiosTvmaze(idTvmaze, resto, ct);
         }
         // Animação sem TVmaze na Wikidata quase sempre é filme: não arrisca achar outra coisa pelo título
-        return item.Categoria == "animacao" ? null : await EpisodiosPorTitulo(item, ct);
+        return item.Categoria == "animacao" ? null : await EpisodiosPorTitulo(item, resto, ct);
     }
 
     /// <summary>Item cadastrado à mão (ou de uma fonte sem episódios): procura pelo título e, se tiver, pelo ano.</summary>
-    private async Task<List<TemporadaEntretenimento>?> EpisodiosPorTitulo(ItemEntretenimento item, CancellationToken ct)
+    private async Task<List<TemporadaEntretenimento>?> EpisodiosPorTitulo(ItemEntretenimento item, IProgress<ProgressoCarga>? progresso, CancellationToken ct)
     {
         var termo = Uri.EscapeDataString(item.Titulo);
+        progresso?.Report(new(0, "Procurando pelo título"));
+        // Depois de achar, o resto da barra é da carga dos episódios (nos animes, ela é bem mais longa)
+        var resto = ProgressoCarga.Parte(progresso, item.Categoria == "anime" ? 0.1 : 0.4, 1);
         if (item.Categoria == "anime")
         {
             const string query = "query ($q: String) { Page(perPage: 5) { media(search: $q, type: ANIME) { id startDate { year } } } }";
             var j = await AniListQuery(query, new { q = item.Titulo }, ct);
             var lista = j["data"]?["Page"]?["media"]?.AsArray() ?? [];
             var achado = lista.FirstOrDefault(m => (int?)m?["startDate"]?["year"] == item.Ano) ?? lista.FirstOrDefault();
-            return (int?)achado?["id"] is int id ? await EpisodiosAniList(id, ct) : null;
+            return (int?)achado?["id"] is int id ? await EpisodiosAniList(id, resto, ct) : null;
         }
         if (ChaveTmdb() is not null)
         {
             var j = await Get(UrlTmdb("search/tv", "query=" + termo), Bearer(), ct);
             var lista = j["results"]?.AsArray() ?? [];
             var achado = lista.FirstOrDefault(s => Ano(Texto(s?["first_air_date"])) == item.Ano) ?? lista.FirstOrDefault();
-            return achado?["id"]?.ToString() is string id ? await EpisodiosTmdb(id, ct) : null;
+            return achado?["id"]?.ToString() is string id ? await EpisodiosTmdb(id, resto, ct) : null;
         }
         var busca = (await Get($"https://api.tvmaze.com/search/shows?q={termo}", ct: ct)).AsArray();
         var show = busca.Select(r => r?["show"]).FirstOrDefault(s => Ano(Texto(s?["premiered"])) == item.Ano) ?? busca.FirstOrDefault()?["show"];
-        return show?["id"]?.ToString() is string idShow ? await EpisodiosTvmaze(idShow, ct) : null;
+        return show?["id"]?.ToString() is string idShow ? await EpisodiosTvmaze(idShow, resto, ct) : null;
     }
 
     // ---- AniList + Jikan (animes) ----
 
-    private async Task<List<TemporadaEntretenimento>?> EpisodiosAniList(int id, CancellationToken ct)
+    private async Task<List<TemporadaEntretenimento>?> EpisodiosAniList(int id, IProgress<ProgressoCarga>? progresso, CancellationToken ct)
     {
+        // Com os nomes ligados, o grosso do tempo é o MyAnimeList (uma página a cada 400 ms): as temporadas ficam com 20% da barra
+        var comNomes = store.Dados.Config.NomesEpisodios;
+        var pesoTemporadas = comNomes ? 0.2 : 1.0;
         const string query = "query ($id: Int) { Media(id: $id) { id idMal format episodes title { romaji english } nextAiringEpisode { episode } "
             + "relations { edges { relationType node { id type format } } } } }";
         var temporadas = new List<(TemporadaEntretenimento Temporada, int? Mal)>();
@@ -152,6 +169,9 @@ public partial class EntretenimentoBusca
         int? atual = id;
         while (atual is int idAtual && vistos.Add(idAtual) && temporadas.Count < MaximoTemporadasAnime)
         {
+            // Não se sabe quantas temporadas há: a cada uma, a barra anda metade do que falta
+            progresso?.Report(new(pesoTemporadas * (1 - Math.Pow(0.5, temporadas.Count)),
+                temporadas.Count == 0 ? "Buscando a temporada 1" : $"Temporada {temporadas.Count} encontrada, procurando a próxima"));
             var m = (await AniListQuery(query, new { id = idAtual }, ct))["data"]?["Media"];
             if (m is null) break;
             // Filme de anime não tem episódios para marcar
@@ -169,23 +189,31 @@ public partial class EntretenimentoBusca
 
         // Nomes dos episódios pelo MyAnimeList. Falhou (limite de chamadas, fora do ar)? Ficam só os números,
         // e as outras temporadas nem tentam (cada falha esperaria o tempo limite inteiro).
-        if (store.Dados.Config.NomesEpisodios)
-            foreach (var (temporada, mal) in temporadas)
+        if (comNomes)
+        {
+            // Páginas estimadas pelos episódios (100 por página); a temporada em exibição pode ter uma a mais
+            var comMal = temporadas.Where(t => t.Mal is not null).ToList();
+            var paginas = Math.Max(1, comMal.Sum(t => Math.Max(1, (t.Temporada.Episodios.Count + 99) / 100)));
+            var feitas = 0;
+            foreach (var (temporada, mal) in comMal)
             {
-                if (mal is not int idMal) continue;
-                try { await NomesJikan(temporada, idMal, ct); }
+                var etapa = temporadas.Count == 1 ? "Nomes dos episódios" : $"Nomes dos episódios · temporada {temporada.Numero} de {temporadas.Count}";
+                void Pagina() => progresso?.Report(new(pesoTemporadas + (1 - pesoTemporadas) * Math.Min(feitas++, paginas - 0.5) / paginas, etapa));
+                try { await NomesJikan(temporada, mal!.Value, Pagina, ct); }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch { break; }
             }
+        }
         return temporadas.Select(t => t.Temporada).ToList();
     }
 
     /// <summary>Preenche nomes e datas pelo Jikan (100 episódios por página; até 3 chamadas por segundo).</summary>
-    private async Task NomesJikan(TemporadaEntretenimento temporada, int idMal, CancellationToken ct)
+    private async Task NomesJikan(TemporadaEntretenimento temporada, int idMal, Action aCadaPagina, CancellationToken ct)
     {
         var porNumero = temporada.Episodios.ToDictionary(e => e.Numero);
         for (var pagina = 1; pagina <= 30; pagina++)
         {
+            aCadaPagina();
             await Task.Delay(400, ct);
             var j = await Get($"https://api.jikan.moe/v4/anime/{idMal}/episodes?page={pagina}", ct: ct);
             foreach (var e in j["data"]?.AsArray() ?? [])

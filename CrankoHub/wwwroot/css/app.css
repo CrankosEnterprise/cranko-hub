@@ -1422,6 +1422,17 @@ tr.inativa td b { color: var(--text-2); font-weight: 600; }
 .episodio-proximo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13.5px; }
 .episodio-proximo > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Barra de andamento das cargas (episódios, busca) */
+.carga { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.carga-trilho { position: relative; height: 6px; border-radius: 99px; background: var(--border); overflow: hidden; }
+.carga-trilho > i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--accent); transition: width .35s ease; }
+.carga-trilho.indeterminada > i { width: 35%; animation: carga-vai 1.2s ease-in-out infinite; }
+@keyframes carga-vai { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .carga-trilho.indeterminada > i { animation: none; left: 0; width: 100%; opacity: .4; } }
+.carga-legenda { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--muted); }
+.carga-legenda > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carga-legenda b { color: var(--text); font-variant-numeric: tabular-nums; }
+.resultados + .carga, .busca-linha + .carga { margin-top: 2px; }
 .temporada { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .temporada-topo { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; }
 .temporada-abrir { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 13.5px; }
