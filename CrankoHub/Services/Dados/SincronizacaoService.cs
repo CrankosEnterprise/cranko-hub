@@ -45,7 +45,7 @@ public class SincronizacaoService(ArmazenamentoService store, SupabaseCliente su
     private record PerfilLinha(double? Altura, double? Meta, string? Tema, string? CorDestaque, List<string>? ModulosOcultos,
         int? DiasLembretePeso, int? DiasOcultarConcluidas, bool? NomesEpisodios,
         List<string>? OrdemModulos, Dictionary<string, PersonalizacaoModulo>? ModulosPersonalizados,
-        List<string>? EtiquetasTarefas);
+        List<string>? EtiquetasTarefas, List<string>? ResumoOculto);
 
     /// <summary>
     /// Uma tabela do servidor: como tirar as linhas dos dados do app e como aplicar uma linha recebida.
@@ -67,7 +67,7 @@ public class SincronizacaoService(ArmazenamentoService store, SupabaseCliente su
         new("perfis", typeof(PerfilLinha),
             d => [(IdPerfil, new PerfilLinha(d.Dieta.Perfil.Altura, d.Dieta.Perfil.Meta, d.Tema, d.Config.CorDestaque, d.Config.ModulosOcultos,
                 d.Dieta.Perfil.DiasLembretePeso, d.Tarefas.DiasOcultarConcluidas, d.Config.NomesEpisodios,
-                d.Config.OrdemModulos, d.Config.ModulosPersonalizados, d.Tarefas.Etiquetas))],
+                d.Config.OrdemModulos, d.Config.ModulosPersonalizados, d.Tarefas.Etiquetas, d.Config.ResumoOculto))],
             (d, o, _) =>
             {
                 if (o is not PerfilLinha p) return;
@@ -84,6 +84,8 @@ public class SincronizacaoService(ArmazenamentoService store, SupabaseCliente su
                 if (p.ModulosPersonalizados is not null) d.Config.ModulosPersonalizados = p.ModulosPersonalizados;
                 // null: a coluna ainda não existe (0014). As etiquetas usadas nos cards continuam aparecendo (TodasEtiquetas)
                 if (p.EtiquetasTarefas is not null) d.Tarefas.Etiquetas = p.EtiquetasTarefas;
+                // null: a coluna ainda não existe (0016) ou nunca foi preenchida; fica o que está no aparelho
+                if (p.ResumoOculto is not null) d.Config.ResumoOculto = p.ResumoOculto;
             }),
         Lista("registros_peso", d => d.Dieta.Registros, r => r.Id),
         Lista("veiculos", d => d.Carro.Veiculos, v => v.Id),
@@ -327,6 +329,7 @@ public class SincronizacaoService(ArmazenamentoService store, SupabaseCliente su
         ("perfis", "ordem_modulos", "0013_modulos_personalizados.sql"),
         ("perfis", "modulos_personalizados", "0013_modulos_personalizados.sql"),
         ("perfis", "etiquetas_tarefas", "0014_tarefas_etiquetas.sql"),
+        ("perfis", "resumo_oculto", "0016_resumo_oculto.sql"),
     ];
 
     /// <summary>

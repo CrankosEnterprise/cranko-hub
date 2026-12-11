@@ -63,7 +63,10 @@
     Visão do Entretenimento (mesmo desenho da Visão geral do Carro): bloco grande com os números e os concluídos
     mês a mês, coluna com o que está em andamento e as categorias, e a estante embaixo, na largura toda.
 *@
-<div class="carro-visao ent-visao">
+@{ var comResumo = Store.Dados.Config.ResumoVisivel(Modulo.Entretenimento); }
+<div class="carro-visao ent-visao @(comResumo ? "" : "so-estante")">
+    @if (comResumo)
+    {
     <section class="card cv-hero brilho" style="--c:@cor">
         <div class="cv-numeros">
             <div>
@@ -146,6 +149,7 @@
             }
         </section>
     </div>
+    }
 
     <section class="card ev-estante" style="--c:@cor">
         @{
@@ -527,6 +531,8 @@
     <div class="modal-backdrop" @onclick="() => _configAberta = false">
         <form class="card modal" autocomplete="off" @onclick:stopPropagation="true" @onsubmit="SalvarConfig">
             <div><h2>@Icones.Engrenagem Configurações do Entretenimento</h2><p class="muted">Valem só para esta seção. As do app ficam em Configurações, no menu.</p></div>
+            <label class="check full"><input type="checkbox" @bind="_fResumo"> Mostrar o resumo no topo (números, gráfico, continuar de onde parou e categorias)</label>
+            <p class="muted">@(_fResumo ? "O resumo aparece antes da estante." : "A página mostra só a estante.")</p>
             <label class="check full"><input type="checkbox" @bind="_fNomesEpisodios"> Mostrar os nomes dos episódios</label>
             <p class="muted">
                 @if (_fNomesEpisodios)
@@ -560,13 +566,14 @@
     }
 
     // Engrenagem: configurações do Entretenimento
-    private bool _configAberta, _fNomesEpisodios;
+    private bool _configAberta, _fNomesEpisodios, _fResumo;
 
     private bool MostrarNomes => Store.Dados.Config.NomesEpisodios;
 
     private void AbrirConfig()
     {
         _fNomesEpisodios = MostrarNomes;
+        _fResumo = Store.Dados.Config.ResumoVisivel(Modulo.Entretenimento);
         _configAberta = true;
     }
 
@@ -574,6 +581,7 @@
     {
         var ligou = _fNomesEpisodios && !MostrarNomes;
         Store.Dados.Config.NomesEpisodios = _fNomesEpisodios;
+        Store.Dados.Config.MostrarResumo(Modulo.Entretenimento, _fResumo);
         Store.Salvar();
         _configAberta = false;
         // Os nomes que já vieram ficam guardados (só são escondidos); os dos animes só vêm num novo carregamento

@@ -61,6 +61,8 @@
     Visão das Tarefas (mesmo desenho da Visão geral do Carro): bloco grande com os números e as concluídas dia a dia,
     coluna com o progresso do dia e os próximos prazos; os quadros ficam embaixo, na largura toda.
 *@
+@if (Store.Dados.Config.ResumoVisivel(Modulo.Tarefas))
+{
 <div class="carro-visao tarefas-visao">
     <section class="card cv-hero brilho" style="--c:@cor">
         <div class="cv-numeros">
@@ -161,6 +163,7 @@
         </section>
     </div>
 </div>
+}
 
 <section class="card tarefas-quadros" @ref="_raiz">
     <div class="quadros-barra">
@@ -513,6 +516,8 @@
     <div class="modal-backdrop" @onclick="() => _configAberta = false">
         <form class="card modal" autocomplete="off" @onclick:stopPropagation="true" @onsubmit="SalvarConfig">
             <div><h2>@Icones.Engrenagem Configurações das Tarefas</h2><p class="muted">Valem só para esta seção. As do app ficam em Configurações, no menu.</p></div>
+            <label class="check full"><input type="checkbox" @bind="_fResumo"> Mostrar o resumo no topo (números, gráfico e próximos prazos)</label>
+            <p class="muted">@(_fResumo ? "O resumo aparece antes dos quadros." : "A página mostra só os quadros.")</p>
             <label class="check full"><input type="checkbox" @bind="_fOcultar"> Ocultar tarefas concluídas antigas na coluna de concluídas</label>
             @if (_fOcultar)
             {
@@ -557,7 +562,7 @@
     private string _filtroTexto = "";
 
     // Engrenagem: configurações das Tarefas
-    private bool _configAberta, _fOcultar;
+    private bool _configAberta, _fOcultar, _fResumo;
     private int _fDiasOcultar;
 
     private void AbrirConfig()
@@ -565,6 +570,7 @@
         var dias = Dados.DiasOcultarConcluidas;
         _fOcultar = dias > 0;
         _fDiasOcultar = dias > 0 ? dias : DadosTarefas.PadraoDiasOcultarConcluidas;
+        _fResumo = Store.Dados.Config.ResumoVisivel(Modulo.Tarefas);
         _configAberta = true;
     }
 
@@ -573,6 +579,7 @@
         if (_fOcultar && _fDiasOcultar is not (>= 1 and <= 365)) { Toast.Erro("Informe de 1 a 365 dias."); return; }
         Dados.DiasOcultarConcluidas = _fOcultar ? _fDiasOcultar : 0;
         _ocultarAntigos = _fOcultar; // aplica já, mesmo se tinha clicado em "Mostrar concluídas antigas"
+        Store.Dados.Config.MostrarResumo(Modulo.Tarefas, _fResumo);
         Store.Salvar();
         _configAberta = false;
         Toast.Ok(_fOcultar ? $"Concluídas há mais de {_fDiasOcultar} {Plural(_fDiasOcultar, "dia", "dias")} ficam ocultas." : "Todas as concluídas ficam visíveis.");

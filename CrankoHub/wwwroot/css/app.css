@@ -837,6 +837,7 @@ a.bloco:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px color-mix(in 
 .ev-graf { margin-top: 22px; }
 .ev-graf-cab { margin-bottom: 6px; }
 .ev-estante { grid-column: 1 / -1; }
+.ent-visao.so-estante { grid-template-rows: auto; } /* resumo escondido pela engrenagem: só a estante */
 .ev-continuar { display: block; width: 100%; border: 0; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 .ev-continuar:hover .ev-titulo { text-decoration: underline; }
 .ev-titulo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

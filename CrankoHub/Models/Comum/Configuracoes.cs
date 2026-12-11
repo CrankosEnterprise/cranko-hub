@@ -32,6 +32,20 @@ public class Configuracoes
     /// </summary>
     public bool NomesEpisodios { get; set; } = true;
 
+    /// <summary>
+    /// Seções (id do módulo) com o resumo do topo escondido (números, gráficos e cards antes do principal), pela engrenagem
+    /// de cada seção. Vai para a conta (tabela perfis, coluna resumo_oculto).
+    /// </summary>
+    public List<string> ResumoOculto { get; set; } = [];
+
+    public bool ResumoVisivel(string secao) => !ResumoOculto.Contains(secao);
+
+    public void MostrarResumo(string secao, bool mostrar)
+    {
+        ResumoOculto.Remove(secao);
+        if (!mostrar) ResumoOculto.Add(secao);
+    }
+
     /// <summary>Chave da API do RAWG (jogos).</summary>
     public string? ChaveRawg { get; set; }
 

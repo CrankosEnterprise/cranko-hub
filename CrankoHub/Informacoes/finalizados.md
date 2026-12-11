@@ -442,3 +442,12 @@ As etiquetas passaram a ser criadas antes e escolhidas no card, em vez de digita
 1. ✅ `dotnet build` sem erros.
 2. ⏳ Rodar a `0015_abastecimento_meio_oitavo.sql` no Supabase.
 3. ⏳ No app: novo abastecimento parcial com o ponteiro numa metade; gasto estimado, resumo "ponteiro antes: entre 0 e 1/8" e edição. Atualizar o app nos outros aparelhos antes de usar metades (versões antigas não leem 0,5).
+## 24. Esconder o resumo do topo (Tarefas e Entretenimento) ✅ (feito em 11/12/2026; migration rodada; falta testar no app)
+
+- **Na engrenagem de cada seção:** "Mostrar o resumo no topo". Desmarcado, as Tarefas mostram só os quadros (sem números, gráfico, progresso do dia e próximos prazos) e o Entretenimento só a estante (sem números, gráfico, "Continuar de onde parou" e "Por categoria"). O cabeçalho da página continua.
+- **Modelo/sync:** `Configuracoes.ResumoOculto` (ids dos módulos; `ResumoVisivel`/`MostrarResumo`), perfis `resumo_oculto` (`text[]`). A migration é `supabase/migrations/0016_resumo_oculto.sql`. Enquanto não rodar, a opção fica só no aparelho e o card da Conta avisa. Serve para outras seções: basta usar o id do módulo.
+
+**Como testar**
+1. ✅ `dotnet build` sem erros.
+2. ✅ Rodar a `0016_resumo_oculto.sql` no Supabase.
+3. ⏳ No app: desmarcar e marcar nas duas seções (no Entretenimento a estante ocupa o lugar sem espaço sobrando); ver chegar no outro aparelho.
