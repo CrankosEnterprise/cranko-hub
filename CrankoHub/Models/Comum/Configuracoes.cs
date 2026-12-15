@@ -83,6 +83,9 @@ public class Configuracoes
     /// <summary>Modo Carro: segundos que o aviso fica na tela (0 = até passar pelo radar).</summary>
     public int AvisoRadarTempo { get; set; }
 
+    /// <summary>Modo Carro: o aviso de radar também no visor da central, pelo Bluetooth (só com música tocando no celular).</summary>
+    public bool AvisoRadarVisor { get; set; } = true;
+
     /// <summary>Modo Carro: aparelhos Bluetooth marcados como "o meu carro" (centrais). Fones e caixinhas não entram.</summary>
     public List<CarroPareado> CarrosBluetooth { get; set; } = [];
 

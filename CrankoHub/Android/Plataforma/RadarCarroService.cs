@@ -92,6 +92,7 @@ public sealed class RadarCarroService : Service
             _modo.Mudou -= Mudou;
             _modo.ComLocalizacao = false;
             _modo.Radar = null;
+            _modo.Visor.Atualizar(null, 0, false);
         }
         if (_pilula is not null)
             try { _janelas?.RemoveView(_pilula); } catch { }
@@ -229,11 +230,14 @@ public sealed class RadarCarroService : Service
     private void Atualizar()
     {
         if (_modo is not { Ativo: true }) return;
-        if (_pilula is null && !Criar()) return;
 
         var radar = _modo.Radar;
         var tempo = _store?.Dados.Config.AvisoRadarTempo ?? 0;
         var noTempo = tempo <= 0 || DateTime.Now - _avisadoEm < TimeSpan.FromSeconds(tempo);
+        // O visor da central segue o aviso mesmo com o CrankoHub na tela ou sem a permissão de sobrepor
+        _modo.Visor.Atualizar(noTempo ? radar : null, _kmhAgora, _store?.Dados.Config.AvisoRadarVisor != false);
+
+        if (_pilula is null && !Criar()) return;
         _pilula!.Visibility = radar is not null && noTempo && !_modo.AppNaTela ? ViewStates.Visible : ViewStates.Gone;
         // A posição mudou na engrenagem do Carro (enquanto o CrankoHub estava na tela)
         if (_posicaoAtual != PosicaoEscolhida) Posicionar();

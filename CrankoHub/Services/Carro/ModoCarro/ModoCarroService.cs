@@ -32,6 +32,9 @@ public sealed class ModoCarroService
     /// <summary>Toca o som do aviso de radar (<see cref="TonsAvisoRadar"/>), para testar na engrenagem do Carro.</summary>
     public void TocarAviso(string tom) { }
 
+    /// <summary>Mostra um radar de mentira no visor da central (Bluetooth do carro). null = começou; senão, o motivo de não dar.</summary>
+    public Task<string?> TestarVisor() => Task.FromResult<string?>("O visor da central só existe no Android.");
+
     /// <summary>Desliga o Modo Carro: tira o aviso e a notificação.</summary>
     public void Sair() { }
 

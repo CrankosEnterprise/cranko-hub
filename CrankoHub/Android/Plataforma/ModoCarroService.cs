@@ -32,6 +32,9 @@ public sealed class ModoCarroService(RadaresSp radares)
     /// <summary>Radar à frente agora (null = nenhum perto), atualizado pelo GPS do <see cref="RadarCarroService"/>.</summary>
     public RadarProximo? Radar { get; internal set; }
 
+    /// <summary>O aviso de radar no visor da central (<see cref="VisorRadar"/>), usado pelo <see cref="RadarCarroService"/>.</summary>
+    public VisorRadar Visor { get; } = new();
+
     public event Action? Mudou;
 
     private static Context Ctx => global::Android.App.Application.Context;
@@ -47,6 +50,9 @@ public sealed class ModoCarroService(RadaresSp radares)
 
     /// <summary>Toca o som do aviso de radar (botão "Testar" da engrenagem do Carro).</summary>
     public void TocarAviso(string tom) => SomRadar.Tocar(tom);
+
+    /// <summary>Mostra um radar de mentira no visor da central por uns 12 s. null = começou; senão, o motivo de não dar.</summary>
+    public Task<string?> TestarVisor() => MainThread.InvokeOnMainThreadAsync(Visor.Testar);
 
     // ===== Abrir os apps =====
 

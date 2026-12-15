@@ -75,6 +75,17 @@
                 </div>
             }
 
+            <div class="opcoes">
+                <label class="check"><input type="checkbox" checked="@cfg.AvisoRadarVisor" @onchange="@(e => Mudar(e, v => cfg.AvisoRadarVisor = v))"> <span>Mostrar também no visor da central <span class="muted">· pelo Bluetooth, no lugar do nome da música enquanto o aviso estiver valendo; só com música tocando no celular</span></span></label>
+            </div>
+            @if (cfg.AvisoRadarVisor)
+            {
+                <div class="lc-linha">
+                    <span class="muted">Com o celular no Bluetooth do carro e uma música tocando, mostra um radar de teste no visor por uns 12 s.</span>
+                    <button type="button" class="btn" @onclick="TestarVisor">Testar no visor</button>
+                </div>
+            }
+
             <div class="lc-linha">
                 <span><b>@(Radares.Total > 0 ? $"{Radares.Total:N0} radares no estado de SP" : "Radares ainda não baixados")</b>
                     <span class="muted">· @(Radares.Baixando ? "baixando…" : string.Join(" · ", FontesRadar.Exibir.Select(Resumo)))</span></span>
@@ -216,6 +227,12 @@
         Store.Dados.Config.AvisoRadarTom = tom;
         Store.Salvar();
         Modo.TocarAviso(tom);
+    }
+
+    private async Task TestarVisor()
+    {
+        if (await Modo.TestarVisor() is { } motivo) Toast.Erro(motivo);
+        else Toast.Ok("Olhe o visor da central: um radar de 60 km/h contando de 500 m até \"agora\".");
     }
 
     private static readonly (string Valor, string Rotulo)[] Posicoes =
