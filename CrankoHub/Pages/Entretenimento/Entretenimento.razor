@@ -218,15 +218,34 @@
                     {
                         <div class="ev-grupo-cab"><b>@titulo</b><span>@itens.Count</span></div>
                     }
+                    @{
+                        // Sem tipo escolhido: cada status separado por categoria (só as que têm algo), na ordem das categorias
+                        var porCategoria = categoriaAtiva is null && itens.Select(e => e.Categoria).Distinct().Count() > 1;
+                        var secoes = porCategoria
+                            ? CategoriaEntretenimento.Todas.Select(c => (Cat: (CategoriaEntretenimento?)c, Itens: itens.Where(e => e.Categoria == c.Chave).ToList())).Where(s => s.Itens.Count > 0).ToList()
+                            : [(Cat: (CategoriaEntretenimento?)null, Itens: itens)];
+                    }
+                    @foreach (var (secCat, secItens) in secoes)
+                    {
+                    var chaveSecao = $"{chave}:{secCat?.Chave}";
+                    var recolhida = secCat is not null && _secoesRecolhidas.Contains(chaveSecao);
+                    @if (secCat is not null)
+                    {
+                        <button type="button" class="ev-sub-cab" aria-expanded="@(recolhida ? "false" : "true")" title="@(recolhida ? "Mostrar" : "Recolher")" @onclick="() => AlternarSecao(chaveSecao)">
+                            <span class="seta">@(recolhida ? "▸" : "▾")</span><b>@secCat.Nome</b><span>@secItens.Count</span>
+                        </button>
+                    }
+                    @if (!recolhida)
+                    {
                     <div class="estante">
-                        @foreach (var e in itens)
+                        @foreach (var e in secItens)
                         {
                             var total = e.TotalEpisodios();
                             var prox = e.ProximoEpisodio();
                             <button type="button" class="capa-item" @key="e.Id" @onclick="() => AbrirDetalhe(e)" title="@e.Titulo">
                                 <span class="ev-capa">
                                     <Capa Item="e" />
-                                    @if (categoriaAtiva is null)
+                                    @if (categoriaAtiva is null && secCat is null)
                                     {
                                         <span class="ev-tag ev-tipo">@Maiuscula(CategoriaEntretenimento.Buscar(e.Categoria).Singular)</span>
                                     }
@@ -248,6 +267,8 @@
                             </button>
                         }
                     </div>
+                    }
+                    }
                 </div>
             }
         }
@@ -766,6 +787,13 @@
         return string.Join(" · ", new[] { e.Ano?.ToString(), criador }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
     // Clicar na categoria da coluna filtra a estante; clicar de novo volta para Tudo
+    // Categorias recolhidas dentro de cada status da estante ("quero:filme"), mantidas enquanto o app estiver aberto
+    private static readonly HashSet<string> _secoesRecolhidas = [];
+    private static void AlternarSecao(string chave)
+    {
+        if (!_secoesRecolhidas.Remove(chave)) _secoesRecolhidas.Add(chave);
+    }
+
     private static void AlternarCategoria(string chave) => _filtroCategoria = _filtroCategoria == chave ? "todas" : chave;
 
     private static string Maiuscula(string s) => s.Length > 0 ? char.ToUpperInvariant(s[0]) + s[1..] : s;
