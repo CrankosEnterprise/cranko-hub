@@ -17,7 +17,6 @@
     <AssemblyName>CrankoHub</AssemblyName>
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
 
-    <Version>1.0.0</Version>
     <Product>CrankoHub</Product>
     <Authors>Diego Ottani</Authors>
     <Company>CrankosEnterprise</Company>
@@ -26,8 +25,9 @@
     <ApplicationTitle>CrankoHub</ApplicationTitle>
     <ApplicationId>com.crankosenterprise.crankohub</ApplicationId>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
-    <!-- O Android compara versões por um número inteiro: 1.2.3 vira 10203 -->
-    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse($(Version)).Major), 10000)), $([MSBuild]::Multiply($([System.Version]::Parse($(Version)).Minor), 100)))), $([System.Math]::Max($([System.Version]::Parse($(Version)).Build), 0))))</ApplicationVersion>
+    <!-- O Android compara versões por um número inteiro: 3.7.12 vira 3070012. O último número conta commits
+         e pode passar de 99, por isso tem 4 casas (até 9999); 3.6.0 era 30600 na fórmula antiga, então só cresce. -->
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse($(Version)).Major), 1000000)), $([MSBuild]::Multiply($([System.Version]::Parse($(Version)).Minor), 10000)))), $([System.Math]::Max($([System.Version]::Parse($(Version)).Build), 0))))</ApplicationVersion>
   </PropertyGroup>
 
   <!-- Publicação: um APK só (todas as arquiteturas), assinado com a chave passada pelo CI -->

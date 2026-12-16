@@ -220,14 +220,13 @@ O Android só instala uma atualização por cima se o APK novo for assinado com 
    - `ANDROID_KEYSTORE_PASSWORD`: a senha
 
 ### 🚀 Publicação de Novas Versões no GitHub
-O workflow [`crankohub-release.yml`](.github/workflows/crankohub-release.yml) compila as três versões e anexa ao Release:
+O workflow [`crankohub-release.yml`](.github/workflows/crankohub-release.yml) roda a cada push na `main`: compila as três versões e publica um Release novo, apagando o automático anterior (fica sempre um só; os feitos à mão até a 3.6.0 ficam como histórico).
 
-1. **Criar a tag da versão:**
-   ```powershell
-   git tag crankohub-v1.2.0
-   git push origin crankohub-v1.2.0
-   ```
-   A versão do app vem da tag. Se o Release já foi criado pelo site, o workflow só anexa os arquivos nele.
+1. **Número da versão:** `<major.minor do versao.txt>.<commits desde a última mudança do versao.txt>`.
+   - Correção ou ajuste: só fazer o push (`3.7.4` → `3.7.5`).
+   - Mudança maior: trocar o [`versao.txt`](versao.txt) no mesmo commit (`3.7` → `3.8`, ou `4.0`). Sai `3.8.0`.
+
+   Não precisa criar tag nem Release: o workflow cria a tag `crankohub-vX.Y.Z` e põe os commits da versão nas notas. Pushes que só mexem em `.md`, `Redesign/` ou `ferramentas/` não geram versão. Para gerar de novo sem commit: **Actions → CrankoHub - Release → Run workflow**.
 2. **Nomes padronizados:** os arquivos do Release devem continuar se chamando `CrankoHub.exe`, `CrankoHub-linux-x64.tar.gz` e `CrankoHub-android.apk`.
 3. **Persistência do link:** com esses nomes, os links de download direto
    ```

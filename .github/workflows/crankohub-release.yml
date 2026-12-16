@@ -1,17 +1,79 @@
-# Gera o CrankoHub.exe e publica no GitHub Releases.
-# Para lançar uma versão:  git tag crankohub-v1.2.0  &&  git push origin crankohub-v1.2.0
+# Cada push na main vira uma versão nova: compila Windows, Linux e Android e publica num Release.
+#
+# Versão = <major.minor do versao.txt>.<commits desde a última mudança do versao.txt>
+#   correção/ajuste: só fazer o push (3.7.4 -> 3.7.5)
+#   mudança maior:   trocar o versao.txt no mesmo commit (3.7 -> 3.8, ou 4.0): sai 3.8.0
+#
+# Fica sempre um Release automático só: o novo (tag crankohub-vX.Y.Z) é montado como rascunho,
+# recebe os três arquivos e, quando todos estão lá, é publicado e o anterior é apagado com a tag.
+# Os Releases anteriores a PRIMEIRA_AUTOMATICA (os feitos à mão, até a 3.6.0) ficam como histórico.
 # O app instalado encontra a versão nova em Configurações → Atualizações.
 name: CrankoHub - Release
 
 on:
   push:
-    tags: ['crankohub-v*']
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'Redesign/**'
+      - 'ferramentas/**'
+  workflow_dispatch:
+
+# Vários pushes seguidos: só o mais novo segue até o fim
+concurrency:
+  group: crankohub-release
+  cancel-in-progress: true
 
 permissions:
   contents: write
 
+env:
+  PRIMEIRA_AUTOMATICA: '3.7.0'
+
 jobs:
-  release:
+  # Calcula a versão e cria o Release como rascunho (o app ignora rascunhos)
+  versao:
+    runs-on: ubuntu-latest
+    outputs:
+      valor: ${{ steps.calc.outputs.valor }}
+      tag: ${{ steps.calc.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # histórico completo e tags, para contar os commits e montar as notas
+
+      - name: Calcular a versão
+        id: calc
+        run: |
+          base=$(tr -d ' \r\n' < versao.txt)
+          ultima=$(git log -1 --format=%H -- versao.txt)
+          patch=$(git rev-list --count "$ultima"..HEAD)
+          valor="$base.$patch"
+          echo "valor=$valor" >> "$GITHUB_OUTPUT"
+          echo "tag=crankohub-v$valor" >> "$GITHUB_OUTPUT"
+          echo "Versão: $valor"
+
+      - name: Criar o rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.calc.outputs.tag }}
+          VALOR: ${{ steps.calc.outputs.valor }}
+        run: |
+          # Rodando de novo no mesmo commit: descarta o rascunho que tenha ficado
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" 2>/dev/null || true
+
+          # Notas: os commits desde a versão anterior (a tag mais recente no histórico)
+          anterior=$(git describe --tags --abbrev=0 --match 'crankohub-v*' 2>/dev/null || true)
+          intervalo=${anterior:+$anterior..}HEAD
+          git log --no-merges --format='- %s' "$intervalo" | head -n 30 > notas.md
+          [ -s notas.md ] || echo "- Recompilação de $(git log -1 --format=%h)" > notas.md
+
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "CrankoHub $VALOR" --notes-file notas.md
+
+  windows:
+    needs: versao
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,29 +82,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Versão da tag
-        id: versao
-        shell: bash
-        run: echo "valor=${GITHUB_REF_NAME#crankohub-v}" >> "$GITHUB_OUTPUT"
-
       - name: Publicar
-        run: dotnet publish CrankoHub/CrankoHub.csproj -c Release -p:Version=${{ steps.versao.outputs.valor }} -o out
+        run: dotnet publish CrankoHub/CrankoHub.csproj -c Release -p:Version=${{ needs.versao.outputs.valor }} -o out
 
-      - name: Criar release
+      - name: Anexar ao release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        # Se o Release já foi criado pelo site (Releases → Draft a new release), só anexa o .exe nele
-        run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" out/CrankoHub.exe --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" out/CrankoHub.exe --title "CrankoHub ${{ steps.versao.outputs.valor }}" --generate-notes
-          fi
+        run: gh release upload "${{ needs.versao.outputs.tag }}" out/CrankoHub.exe --clobber
 
-  # Versão Linux (Photino), anexada ao mesmo Release depois que o job do Windows o criou
+  # Versão Linux (Photino)
   linux:
-    needs: release
+    needs: versao
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,20 +104,19 @@ jobs:
 
       - name: Publicar
         run: |
-          versao="${GITHUB_REF_NAME#crankohub-v}"
-          dotnet publish CrankoHub/Linux/CrankoHub.Linux.csproj -c Release -p:Version=$versao -o out
+          dotnet publish CrankoHub/Linux/CrankoHub.Linux.csproj -c Release -p:Version=${{ needs.versao.outputs.valor }} -o out
           chmod +x out/CrankoHub out/instalar.sh
           tar -czf CrankoHub-linux-x64.tar.gz -C out .
 
       - name: Anexar ao release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" CrankoHub-linux-x64.tar.gz --clobber
+        run: gh release upload "${{ needs.versao.outputs.tag }}" CrankoHub-linux-x64.tar.gz --clobber
 
   # Versão Android (MAUI), APK assinado com a chave guardada nos secrets do repositório.
   # A chave precisa ser SEMPRE a mesma: com outra, o Android não instala a atualização por cima.
   android:
-    needs: release
+    needs: versao
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -112,8 +162,7 @@ jobs:
         env:
           KEYSTORE_SENHA: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          versao="${GITHUB_REF_NAME#crankohub-v}"
-          dotnet publish CrankoHub/Android/CrankoHub.Android.csproj -c Release -p:Version=$versao -o out \
+          dotnet publish CrankoHub/Android/CrankoHub.Android.csproj -c Release -p:Version=${{ needs.versao.outputs.valor }} -o out \
             -p:AndroidSigningKeyStore="$RUNNER_TEMP/crankohub.keystore" \
             -p:AndroidSigningKeyAlias=crankohub \
             -p:AndroidSigningKeyPass=env:KEYSTORE_SENHA \
@@ -123,4 +172,29 @@ jobs:
       - name: Anexar ao release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" CrankoHub-android.apk --clobber
+        run: gh release upload "${{ needs.versao.outputs.tag }}" CrankoHub-android.apk --clobber
+
+  # Com os três arquivos no rascunho: publica como Latest e apaga os automáticos anteriores
+  # (inclusive rascunhos de builds cancelados). Os anteriores a PRIMEIRA_AUTOMATICA ficam.
+  publicar:
+    needs: [versao, windows, linux, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publicar e limpar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.versao.outputs.tag }}
+        run: |
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | "\(.id) \(.tag_name)"' |
+            while read -r id tag; do
+              [ "$tag" = "$TAG" ] && continue
+              case "$tag" in crankohub-v*) ;; *) continue ;; esac
+              v="${tag#crankohub-v}"
+              # só os automáticos: versão >= PRIMEIRA_AUTOMATICA
+              [ "$(printf '%s\n%s\n' "$PRIMEIRA_AUTOMATICA" "$v" | sort -V | head -n1)" = "$PRIMEIRA_AUTOMATICA" ] || continue
+              echo "Apagando $tag"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" 2>/dev/null || true
+            done

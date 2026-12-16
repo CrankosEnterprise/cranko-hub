@@ -1,0 +1,10 @@
+<Project>
+  <!--
+    Versão do app = <major.minor do versao.txt>.<commits desde a última mudança do versao.txt>.
+    O CI calcula o último número e passa -p:Version=...; num build local ele fica 0 (ex.: 3.7.0).
+    Para uma mudança maior, troque o versao.txt (3.7 -> 3.8, ou 4.0) no mesmo commit: o contador volta a zero.
+  -->
+  <PropertyGroup>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)versao.txt').Trim()).0</Version>
+  </PropertyGroup>
+</Project>
