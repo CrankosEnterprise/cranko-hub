@@ -1,0 +1,450 @@
+@namespace CrankoHub.Pages
+@page "/precos"
+@implements IDisposable
+@inject ArmazenamentoService Store
+@inject PrecosService Servico
+@inject SincronizacaoService Sincronizacao
+@inject ToastService Toast
+@inject IDialogoService Dialogo
+
+@*
+    Verificador de Preços: cada produto é um link de loja que o SERVIDOR abre de tempos em tempos (pg_cron + Edge
+    Function verificar-preco, supabase/migrations/0017_precos.sql), mesmo com o app fechado. O histórico guarda só
+    as mudanças de preço; o que tem mais de 90 dias vira um resumo por dia. Os cartões mostram o preço atual, quanto
+    mudou e o menor e o maior já vistos; clicar abre o gráfico em degraus e a lista das mudanças.
+*@
+@{
+    var cor = Modulo.CorDe(Store.Dados.Config, Modulo.Precos);
+    var dados = Servico.Dados;
+    var resumos = Lista.Select(p => PrecosCalculos.Resumir(p, dados)).ToList();
+    var ativos = resumos.Count(r => r.Produto.Ativo);
+    var baixaram = resumos.Count(r => r.Variacao < 0 && r.MudouEm > DateTimeOffset.Now.AddDays(-7));
+    var aberto = _detalheId is null ? null : resumos.FirstOrDefault(r => r.Produto.Id == _detalheId);
+    var ed = Editando();
+    var sobre = Lista.Count == 0 ? "Nenhum produto acompanhado"
+        : $"{ativos} {Plural(ativos, "produto acompanhado", "produtos acompanhados")}"
+          + (baixaram > 0 ? $" · {baixaram} {Plural(baixaram, "baixou", "baixaram")} nesta semana" : "");
+}
+
+<CabecalhoPagina Sobre="@sobre" />
+
+<AcoesTopo>
+    @if (Lista.Count > 0)
+    {
+        <button class="btn" type="button" disabled="@Servico.Atualizando" title="Baixar de novo o histórico do servidor" @onclick="Atualizar">
+            @Icones.Sincronizar<span class="rotulo">@(Servico.Atualizando ? "Atualizando…" : "Atualizar")</span>
+        </button>
+    }
+    <button class="btn primary" type="button" title="Acompanhar um produto" aria-label="Novo produto" @onclick="AbrirNovo">@Icones.Mais<span class="rotulo">Novo produto</span></button>
+</AcoesTopo>
+
+@if (!ContaService.Configurado)
+{
+    <section class="card"><div class="chart-empty"><span>O Verificador de Preços precisa da conta: é o servidor que abre os links de tempos em tempos.</span></div></section>
+}
+else if (Servico.FaltaMigration)
+{
+    <section class="card pr-aviso">
+        <b>Falta preparar o servidor</b>
+        <span>Rode <code>supabase/migrations/0017_precos.sql</code> no SQL Editor do Supabase e publique a Edge Function <code>verificar-preco</code>
+            (passo a passo no item 25 de <code>Informacoes/finalizados.md</code>). Os produtos já cadastrados ficam guardados e sobem quando estiver pronto.</span>
+    </section>
+}
+else if (Servico.Problema is { } problema)
+{
+    <p class="aviso-sincronia">@problema</p>
+}
+
+@if (Lista.Count == 0)
+{
+    <section class="card pr-vazio" style="--c:@cor">
+        <span class="b-ic">@Icones.Etiqueta</span>
+        <h2>Acompanhe o preço de um produto</h2>
+        <p class="muted">Cole o link do produto na loja e escolha de quanto em quanto tempo verificar. O servidor anota cada mudança de preço,
+            com o dia e a hora, mesmo com o app fechado.</p>
+        <button class="btn primary" type="button" @onclick="AbrirNovo">@Icones.Mais Novo produto</button>
+    </section>
+}
+else
+{
+    <div class="pr-cartoes">
+        @foreach (var r in resumos.OrderByDescending(r => r.Produto.Ativo).ThenBy(r => r.Produto.Nome, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var p = r.Produto;
+            var est = r.Estado;
+            <button type="button" class="pr-cartao @(p.Ativo ? "" : "pausado") @(aberto?.Produto.Id == p.Id ? "aberto" : "")" style="--c:@cor" @key="p.Id"
+                    @onclick="() => AlternarDetalhe(p.Id)" aria-expanded="@(aberto?.Produto.Id == p.Id)">
+                <span class="pr-cartao-topo">
+                    <span class="pr-loja">@PrecosCalculos.Loja(p.Url)</span>
+                    @if (!p.Ativo)
+                    {
+                        <span class="pilula">Pausado</span>
+                    }
+                    else if (est?.Erro is { } erro)
+                    {
+                        <span class="pilula atencao" title="@erro">@(r.Atual is null ? "Não leu o preço" : "Falhou")</span>
+                    }
+                    else if (est?.Disponivel == false)
+                    {
+                        <span class="pilula atencao">Esgotado</span>
+                    }
+                    else if (r.Atual is { } a0 && r.Minimo is { } mn0 && r.Pontos.Count > 1 && Math.Abs(a0 - mn0.Preco) < 0.005 && r.Maximo?.Preco > a0)
+                    {
+                        <span class="pilula bom">Menor preço</span>
+                    }
+                </span>
+                <b class="pr-cartao-nome" title="@p.Nome">@p.Nome</b>
+                <span class="pr-cartao-valor">
+                    @if (r.Atual is { } atual)
+                    {
+                        @Money(atual)
+                    }
+                    else
+                    {
+                        <span class="muted">—</span>
+                    }
+                </span>
+                <span class="pr-cartao-sub">
+                    @if (r.Variacao is { } v && r.Anterior is { } ant && r.MudouEm is { } mudou)
+                    {
+                        <span class="b-delta @(v < 0 ? "bom" : "ruim")">@(v < 0 ? "▼" : "▲") @PrecosCalculos.Diferenca(ant.Preco, r.Atual!.Value)</span>
+                        <span>@PrecosCalculos.Ha(mudou)</span>
+                    }
+                    else if (r.Atual is not null && r.MudouEm is { } desde)
+                    {
+                        <span>Sem mudança desde @PrecosCalculos.Quando(desde)</span>
+                    }
+                    else if (est is null || est.VerificadoEm is null)
+                    {
+                        <span>Aguardando a primeira verificação</span>
+                    }
+                    else
+                    {
+                        <span>@est.Erro</span>
+                    }
+                </span>
+                <span class="pr-spark"><GraficoPreco Compacto="true" Altura="46" Cor="@cor" Fim="DateTimeOffset.Now"
+                                                     Pontos="@PrecosCalculos.Desde(r.Pontos, DateTimeOffset.Now.AddDays(-30))" /></span>
+                <span class="pr-cartao-pe">
+                    @if (r.Minimo is { } mn && r.Maximo is { } mx)
+                    {
+                        <span title="Menor preço visto, @PrecosCalculos.Quando(mn.Quando)">Mín @Money(mn.Preco)</span>
+                        <span title="Maior preço visto, @PrecosCalculos.Quando(mx.Quando)">Máx @Money(mx.Preco)</span>
+                    }
+                    <span class="pr-quando" title="@ProdutoPreco.NomeIntervalo(p.Intervalo)">@Icones.Relogio @PrecosCalculos.Ha(est?.VerificadoEm)</span>
+                </span>
+            </button>
+        }
+    </div>
+}
+
+@* ---- Detalhe do produto: gráfico, números e mudanças ---- *@
+@if (aberto is not null)
+{
+    var p = aberto.Produto;
+    var est = aberto.Estado;
+    var inicio = _periodo == 0 ? (DateTimeOffset?)null : DateTimeOffset.Now.AddDays(-_periodo);
+    var pontos = PrecosCalculos.Desde(aberto.Pontos, inicio);
+    var mudancas = PrecosCalculos.Mudancas(pontos);
+    var minP = pontos.Count > 0 ? pontos.Min(x => x.Preco) : (double?)null;
+    var maxP = pontos.Count > 0 ? pontos.Max(x => x.Preco) : (double?)null;
+    <div class="modal-backdrop" @onclick="FecharDetalhe">
+        <section class="card modal modal-largo pr-detalhe" style="--c:@Modulo.CorDe(Store.Dados.Config, Modulo.Precos)" @onclick:stopPropagation="true">
+            <div class="pr-detalhe-cab">
+                <div>
+                    <h2>@p.Nome</h2>
+                    <p class="muted">
+                        <a href="@p.Url" target="_blank" rel="noopener" title="@p.Url">@PrecosCalculos.Loja(p.Url) @Icones.Link</a>
+                        · @ProdutoPreco.NomeIntervalo(p.Intervalo)@(p.Ativo ? "" : " (pausado)")
+                        @if (est?.Titulo is { } titulo && !string.Equals(titulo, p.Nome, StringComparison.OrdinalIgnoreCase))
+                        {
+                            <br /><span title="Nome do produto na página da loja">Na loja: @titulo</span>
+                        }
+                    </p>
+                </div>
+                <button type="button" class="icon-btn" aria-label="Fechar" @onclick="FecharDetalhe">@Icones.Fechar</button>
+            </div>
+
+            <div class="pr-numeros">
+                <div><span>Agora</span><b>@(aberto.Atual is { } a ? Money(a) : "—")</b>
+                    <small>@(est?.Disponivel == false ? "esgotado" : aberto.MudouEm is { } md ? $"desde {PrecosCalculos.Quando(md)}" : "")</small></div>
+                <div><span>Menor</span><b class="bom">@(aberto.Minimo is { } mn ? Money(mn.Preco) : "—")</b>
+                    <small>@(aberto.Minimo is { } mn2 ? PrecosCalculos.Quando(mn2.Quando) : "")</small></div>
+                <div><span>Maior</span><b class="ruim">@(aberto.Maximo is { } mx ? Money(mx.Preco) : "—")</b>
+                    <small>@(aberto.Maximo is { } mx2 ? PrecosCalculos.Quando(mx2.Quando) : "")</small></div>
+                <div><span>Verificado</span><b class="pr-num-texto">@PrecosCalculos.Ha(est?.VerificadoEm)</b>
+                    <small>@(p.Ativo && est is not null ? $"próxima {PrecosCalculos.Daqui(est.ProximaEm)}" : "")</small></div>
+            </div>
+            @if (est?.Erro is { } erroDet)
+            {
+                <p class="aviso-sincronia">Última tentativa (@PrecosCalculos.Ha(est.VerificadoEm)): @erroDet@(est.ErrosSeguidos > 1 ? $" ({est.ErrosSeguidos} vezes seguidas; o intervalo dobra a cada falha, até 1 dia)" : "")</p>
+            }
+
+            <div class="pr-periodos" role="group" aria-label="Período do gráfico">
+                @foreach (var (dias, nome) in Periodos)
+                {
+                    <button type="button" class="btn @(_periodo == dias ? "ligado" : "")" aria-pressed="@(_periodo == dias)" @onclick="() => _periodo = dias">@nome</button>
+                }
+                @if (minP is { } lo && maxP is { } hi && hi - lo >= 0.005)
+                {
+                    <span class="muted pr-faixa">Variou @Money(hi - lo) no período</span>
+                }
+            </div>
+            <GraficoPreco Pontos="pontos" Fim="DateTimeOffset.Now" Cor="@Modulo.CorDe(Store.Dados.Config, Modulo.Precos)" Altura="260"
+                          MsgVazia="@(aberto.Pontos.Count == 0 ? "O histórico aparece depois da primeira verificação com preço." : "Nenhuma mudança neste período.")" />
+
+            @if (mudancas.Count > 0)
+            {
+                <div class="pr-mudancas">
+                    <table class="tabela-limpa">
+                        <thead><tr><th>Preço</th><th>Desde</th><th>Visto até</th><th class="num">Mudança</th></tr></thead>
+                        <tbody>
+                            @for (var i = 0; i < mudancas.Count; i++)
+                            {
+                                var (preco, de, ate) = mudancas[i];
+                                var anterior = i + 1 < mudancas.Count ? mudancas[i + 1].Preco : (double?)null;
+                                <tr>
+                                    <td><b>@Money(preco)</b></td>
+                                    <td>@PrecosCalculos.Quando(de)</td>
+                                    <td class="muted">@(i == 0 ? "agora" : PrecosCalculos.Quando(ate))</td>
+                                    <td class="num">
+                                        @if (anterior is { } ant)
+                                        {
+                                            <span class="b-delta @(preco < ant ? "bom" : "ruim")">@(preco < ant ? "▼" : "▲") @PrecosCalculos.Diferenca(ant, preco)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">@(inicio is null ? "primeiro preço" : "")</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <div class="form-actions">
+                <button class="btn" type="button" disabled="@_verificando" @onclick="() => VerificarAgora(p)">@Icones.Sincronizar @(_verificando ? "Verificando…" : "Verificar agora")</button>
+                <button class="btn" type="button" @onclick="() => Editar(p)">@Icones.Editar Editar</button>
+            </div>
+        </section>
+    </div>
+}
+
+@* ---- Novo / editar produto ---- *@
+@if (_formAberto)
+{
+    <div class="modal-backdrop" @onclick="Fechar">
+        <form class="card modal modal-medio" autocomplete="off" @onclick:stopPropagation="true" @onsubmit="Salvar">
+            <div><h2>@(ed is not null ? "Editar produto" : "Novo produto")</h2>
+                <p class="muted">O servidor abre o link no intervalo escolhido e anota cada mudança de preço, mesmo com o app fechado.</p></div>
+            <div class="form-grid">
+                <label class="field full"><span>Link do produto *</span>
+                    <input type="url" maxlength="2000" required placeholder="https://www.loja.com.br/produto/..." autofocus @bind="_fUrl" @bind:after="LinkMudou"></label>
+                <label class="field full"><span>Nome</span><input maxlength="120" placeholder="@(_teste?.Titulo ?? "ex.: Fone Bluetooth (vazio = o nome da loja)")" @bind="_fNome"></label>
+                <label class="field"><span>Verificar</span>
+                    <select @bind="_fIntervalo">
+                        @foreach (var (minutos, nome) in ProdutoPreco.Intervalos)
+                        {
+                            <option value="@minutos">@nome</option>
+                        }
+                    </select></label>
+                <label class="check pr-check"><input type="checkbox" @bind="_fAtivo"> Verificação ligada</label>
+            </div>
+
+            <div class="preview pr-teste">
+                @if (_testando)
+                {
+                    <span>Abrindo a página da loja…</span>
+                }
+                else if (_teste is { Preco: { } precoTeste })
+                {
+                    <span>Achei <b>@Money(precoTeste)</b>@(_teste.Disponivel == false ? " (esgotado)" : "")@(_teste.Titulo is { } t ? $" · {t}" : "")</span>
+                }
+                else if (_teste is { Erro: { } erroTeste })
+                {
+                    <span class="pr-teste-erro">@erroTeste @(_teste.Titulo is { } t ? $"({t})" : "")</span>
+                }
+                else
+                {
+                    <span class="muted">Teste o link para ver se o preço é lido. Funciona com a maioria das lojas; algumas (como o Mercado Livre) bloqueiam robôs.</span>
+                }
+                <button class="btn" type="button" style="margin-left:auto" disabled="@(_testando || !PrecosCalculos.LinkValido(_fUrl))" @onclick="Testar">Testar link</button>
+            </div>
+
+            <div class="form-actions">
+                @if (ed is not null)
+                {
+                    <button class="btn danger" type="button" style="margin-right:auto" @onclick="() => Excluir(ed)">@Icones.Excluir Excluir</button>
+                }
+                <button class="btn" type="button" @onclick="Fechar">Cancelar</button>
+                <button class="btn primary" type="submit">@(ed is not null ? "Salvar alterações" : "Acompanhar produto")</button>
+            </div>
+        </form>
+    </div>
+}
+
+@code {
+    private static readonly (int Dias, string Nome)[] Periodos = [(7, "7 dias"), (30, "30 dias"), (90, "90 dias"), (365, "1 ano"), (0, "Tudo")];
+
+    /// <summary>precos?novo=1 abre direto a janela de novo produto.</summary>
+    [SupplyParameterFromQuery(Name = "novo")] public string? NovoDoLink { get; set; }
+
+    private string? _novoDoLink;
+
+    private List<ProdutoPreco> Lista => Store.Dados.Precos;
+
+    private string? _detalheId;
+    private int _periodo = 30;
+    private bool _verificando;
+
+    private string? _editId;
+    private bool _formAberto, _testando, _fAtivo = true;
+    private string _fNome = "", _fUrl = "";
+    private int _fIntervalo = 60;
+    private LeituraPreco? _teste;
+    private string? _testeUrl; // link do último teste (a leitura vale só para ele)
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sincronizacao.Recebeu += Redesenhar;
+        if (ContaService.Configurado) await Atualizar();
+    }
+
+    public void Dispose() => Sincronizacao.Recebeu -= Redesenhar;
+
+    private void Redesenhar() => InvokeAsync(StateHasChanged);
+
+    protected override void OnParametersSet()
+    {
+        if (NovoDoLink == _novoDoLink) return;
+        _novoDoLink = NovoDoLink;
+        if (NovoDoLink is not null) AbrirNovo();
+    }
+
+    private async Task Atualizar()
+    {
+        var tarefa = Servico.Atualizar();
+        StateHasChanged(); // mostra "Atualizando…"
+        await tarefa;
+    }
+
+    private void AlternarDetalhe(string id) => _detalheId = _detalheId == id ? null : id;
+
+    private void FecharDetalhe() => _detalheId = null;
+
+    private ProdutoPreco? Editando() => _editId is null ? null : Lista.FirstOrDefault(p => p.Id == _editId);
+
+    private void AbrirNovo()
+    {
+        LimparFormulario();
+        _formAberto = true;
+    }
+
+    private void Editar(ProdutoPreco p)
+    {
+        LimparFormulario();
+        _editId = p.Id;
+        _fNome = p.Nome;
+        _fUrl = p.Url;
+        _fIntervalo = p.Intervalo;
+        _fAtivo = p.Ativo;
+        _detalheId = null;
+        _formAberto = true;
+    }
+
+    private void Fechar()
+    {
+        _formAberto = false;
+        LimparFormulario();
+    }
+
+    private void LimparFormulario()
+    {
+        _editId = null;
+        _fNome = _fUrl = "";
+        _fIntervalo = 60;
+        _fAtivo = true;
+        _teste = null;
+        _testeUrl = null;
+    }
+
+    // O resultado do teste é de outro link: some
+    private void LinkMudou()
+    {
+        if (_testeUrl is not null && _testeUrl != _fUrl.Trim()) _teste = null;
+    }
+
+    private async Task Testar()
+    {
+        var url = _fUrl.Trim();
+        if (!PrecosCalculos.LinkValido(url)) { Toast.Erro("Cole um link que comece com https://"); return; }
+        _testando = true;
+        _teste = null;
+        StateHasChanged();
+        try
+        {
+            _teste = await Servico.Ler(url);
+            _testeUrl = url;
+        }
+        finally { _testando = false; }
+    }
+
+    private async Task Salvar()
+    {
+        var url = _fUrl.Trim();
+        if (!PrecosCalculos.LinkValido(url)) { Toast.Erro("Cole o link completo do produto (começando com https://)."); return; }
+        var nome = _fNome.Trim();
+        if (nome.Length == 0) nome = (_testeUrl == url ? _teste?.Titulo : null) ?? PrecosCalculos.Loja(url);
+        if (nome.Length > 120) nome = nome[..120].TrimEnd();
+
+        var ed = Editando();
+        var produto = ed ?? new ProdutoPreco { Id = ArmazenamentoService.NovoId(), Criado = Hoje };
+        produto.Nome = nome;
+        produto.Url = url;
+        produto.Intervalo = _fIntervalo;
+        produto.Ativo = _fAtivo;
+        if (ed is null) Lista.Add(produto);
+        Store.Salvar();
+        Toast.Ok(ed is null ? $"Acompanhando \"{nome}\"." : "Produto atualizado.");
+
+        // Já tem a leitura do teste: grava como a primeira verificação (o produto precisa subir antes)
+        var leitura = _testeUrl == url ? _teste : null;
+        Fechar();
+        if (leitura?.Preco is not null)
+        {
+            await Sincronizacao.Sincronizar();
+            if (await Servico.Registrar(produto.Id, leitura)) await Servico.Atualizar();
+        }
+    }
+
+    private async Task VerificarAgora(ProdutoPreco p)
+    {
+        _verificando = true;
+        StateHasChanged();
+        try
+        {
+            await Sincronizacao.Sincronizar(); // o produto (e um link trocado) precisa estar no servidor
+            var leitura = await Servico.Ler(p.Url);
+            if (await Servico.Registrar(p.Id, leitura))
+            {
+                await Servico.Atualizar();
+                if (leitura.Preco is { } preco) Toast.Ok($"{p.Nome}: {Money(preco)}.");
+                else Toast.Erro(leitura.Erro ?? "Não achei o preço.");
+            }
+            else Toast.Erro(leitura.Erro ?? "Não foi possível gravar a verificação agora. Tente de novo em instantes.");
+        }
+        finally { _verificando = false; }
+    }
+
+    private async Task Excluir(ProdutoPreco p)
+    {
+        if (!await Dialogo.Confirmar($"Parar de acompanhar \"{p.Nome}\"?\n\nO histórico de preços deste produto é apagado do servidor.")) return;
+        Lista.Remove(p);
+        Store.Salvar();
+        if (_detalheId == p.Id) _detalheId = null;
+        Fechar();
+        Toast.Ok("Produto removido.");
+    }
+}

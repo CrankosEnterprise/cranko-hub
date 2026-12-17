@@ -128,7 +128,47 @@ public static class DadosDemo
             Agenda = agenda,
             Tarefas = tarefas,
             Entretenimento = entretenimento,
+            Precos =
+            [
+                new() { Id = "demo-preco-fone", Nome = "Fone Bluetooth JBL Tune 520BT", Url = "https://www.amazon.com.br/dp/B0BS1QCFHX", Intervalo = 60, Criado = hoje.AddDays(-200) },
+                new() { Id = "demo-preco-mouse", Nome = "Mouse Logitech G305", Url = "https://www.kabum.com.br/produto/97092", Intervalo = 180, Criado = hoje.AddDays(-40) },
+                new() { Id = "demo-preco-air", Nome = "Air fryer Mondial 4L", Url = "https://www.magazineluiza.com.br/air-fryer/p/123/", Intervalo = 360, Criado = hoje.AddDays(-12) },
+                new() { Id = "demo-preco-livro", Nome = "Livro Duna (capa dura)", Url = "https://www.amazon.com.br/dp/8576573555", Intervalo = 1440, Ativo = false, Criado = hoje.AddDays(-90) },
+            ],
         };
+    }
+
+    /// <summary>Histórico de exemplo da página Preços (no lugar do que viria do servidor).</summary>
+    public static DadosPrecos Precos()
+    {
+        var agora = DateTimeOffset.Now;
+        var d = new DadosPrecos { BaixadoEm = DateTime.Now };
+        var aleatorio = new Random(7);
+
+        // Mudanças de preço: (dias atrás, preço). As de mais de 90 dias entram no resumo diário
+        void Produto(string id, (double Dias, double Preco)[] mudancas, string? erro = null, bool? disponivel = true)
+        {
+            for (var i = 0; i < mudancas.Length; i++)
+            {
+                var desde = agora.AddDays(-mudancas[i].Dias);
+                var ate = i + 1 < mudancas.Length ? agora.AddDays(-mudancas[i + 1].Dias).AddMinutes(-aleatorio.Next(30, 200)) : agora.AddMinutes(-20);
+                if (mudancas[i].Dias > 90)
+                {
+                    var dia = DateOnly.FromDateTime(desde.LocalDateTime);
+                    d.Diario.Add(new DiaPreco(id, dia, mudancas[i].Preco, desde, mudancas[i].Preco + 15, desde.AddHours(3), mudancas[i].Preco));
+                }
+                else d.Historico.Add(new MudancaPreco(id, desde, ate, mudancas[i].Preco));
+            }
+            var ultimo = mudancas[^1].Preco;
+            d.Estados.Add(new EstadoPreco(id, erro is null ? ultimo : null, null, disponivel, agora.AddMinutes(-20), erro is null ? agora.AddMinutes(-20) : agora.AddDays(-1),
+                erro, erro is null ? 0 : 2, agora.AddMinutes(40), null));
+        }
+
+        Produto("demo-preco-fone", [(200, 299), (150, 279.9), (120, 249), (95, 269), (80, 259.9), (60, 229.9), (45, 249.9), (30, 239.9), (21, 219.9), (14.4, 199.9), (13.8, 229.9), (7, 214.9), (2.3, 189.9)]);
+        Produto("demo-preco-mouse", [(40, 229.99), (33, 219.99), (25, 199.99), (18, 209.99), (11, 189.99), (4, 199.99), (0.6, 219.99)]);
+        Produto("demo-preco-air", [(12, 399), (8, 379), (3, 419)], erro: "A loja bloqueou a verificação (HTTP 403).");
+        Produto("demo-preco-livro", [(90, 89.9), (60, 79.9), (20, 84.9)], disponivel: false);
+        return d;
     }
 }
 #endif

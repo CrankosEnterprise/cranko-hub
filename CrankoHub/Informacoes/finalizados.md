@@ -451,3 +451,34 @@ As etiquetas passaram a ser criadas antes e escolhidas no card, em vez de digita
 1. ✅ `dotnet build` sem erros.
 2. ✅ Rodar a `0016_resumo_oculto.sql` no Supabase.
 3. ⏳ No app: desmarcar e marcar nas duas seções (no Entretenimento a estante ocupa o lugar sem espaço sobrando); ver chegar no outro aparelho.
+
+## 25. Verificador de Preços ✅ (feito em 17/12/2026; falta rodar a migration, publicar a Edge Function e testar com a conta)
+
+Página **Preços** (`/precos`): cada produto é o link de uma loja. O **servidor** abre o link de tempos em tempos (30 min a 1 vez por dia, escolhido por produto) e anota as mudanças de preço com dia e hora, **mesmo com o app fechado**. Não compara lojas: é o histórico do próprio link.
+
+- **Quem verifica:** o `pg_cron` roda `precos_rodada()` a cada 5 minutos. Ela pede pelo `pg_net` à Edge Function `verificar-preco` (`supabase/functions/verificar-preco/index.ts`) os produtos cuja hora chegou e, na rodada seguinte, lê as respostas e grava (`precos_aplicar`). A função só lê a página e devolve `{ preco, titulo, disponivel }` ou `{ erro }`; quem grava é o banco.
+- **Onde a função procura o preço:** JSON-LD (`schema.org Product → offers.price`/`lowPrice`), depois as meta tags (`product:price:amount`, `og:price:amount`, `itemprop="price"`) e, na Amazon, `"priceAmount"`/`.a-offscreen`. Testado em 17/12/2026 (de casa): **Kabum** e **Amazon** ok. **Mercado Livre** (manda para a tela de login, "negative_traffic") e **Magazine Luiza** (403) bloqueiam robôs. Do servidor (IP de datacenter) algumas lojas podem bloquear mais: o erro aparece no cartão.
+- **Banco (opções 1, 2 e 4 da conversa sobre espaço):**
+  - **Só as mudanças:** `precos_historico` tem uma linha por preço (`desde`, `ate`, `preco`). Preço igual ao anterior só atualiza o `ate`. O intervalo de verificação não pesa no banco.
+  - **Resumo depois de 90 dias:** `precos_compactar()` (todo dia às 03:20) troca as mudanças antigas por uma linha por dia em `precos_diario` (mínimo e máximo com o horário, e o último preço do dia). A última mudança de cada produto nunca sai, porque é o preço atual. Também apaga o log do pg_cron com mais de 7 dias (`cron.job_run_details`, que senão cresceria 288 linhas por dia).
+  - **Excluir leva junto:** produto excluído no app (`excluido_em`) apaga o estado, o histórico e o resumo (trigger `precos_produto_mudou`). Link trocado ou verificação religada: verifica de novo na próxima rodada.
+  - `precos_estado`: uma linha por produto (último preço, título na loja, esgotado, última tentativa, erro). Em falhas seguidas, o intervalo dobra a cada uma, até 1 dia.
+- **Segurança:** as tabelas do servidor são só leitura para o app (RLS: cada um lê as suas). A função fica com "Verify JWT" desligado e aceita o pg_cron (header `x-crankohub-segredo` = secret `PRECOS_SEGREDO`, que a migration gera e guarda no Vault) ou o app (token do usuário, conferido no Auth). O app só grava pelo RPC `precos_registrar` (resultado do "Testar link" e do "Verificar agora", nos produtos da própria conta).
+- **App:** `Models/Precos/ProdutoPreco.cs` (produto sincronizado + `DadosPrecos`, o que vem do servidor), `Services/Precos/PrecosService.cs` (baixa estado, histórico e resumo, guarda em `precos.json` na pasta da conta para abrir sem internet; chama a função), `Services/Precos/PrecosCalculos.cs`, `Components/Precos/GraficoPreco.razor` (gráfico em degraus em SVG) e `Pages/Precos/Precos.razor`.
+  - **Cartões:** loja, preço atual, quanto mudou e quando, mini-gráfico de 30 dias, mínimo e máximo, última verificação. Selos: Pausado, Falhou, Esgotado, Menor preço.
+  - **Detalhe:** agora/menor/maior (com dia e hora), próxima verificação, gráfico (7 dias a tudo) e a tabela das mudanças.
+  - **Novo produto:** link, nome (vazio = o nome da página), intervalo, "Testar link" (mostra o preço achado antes de salvar; a leitura do teste vira a primeira do histórico).
+- Módulo novo `Modulo.Precos` (ícone de etiqueta, cor `#5856D6`). Contador na página da Conta. `CRANKOHUB_DEMO=1` mostra 4 produtos de exemplo.
+
+### O que fazer no painel do Supabase
+1. **Edge Function:** Edge Functions → Deploy a new function → Via Editor, nome `verificar-preco`, colar o `supabase/functions/verificar-preco/index.ts` e publicar. Nos detalhes da função, **desligar "Verify JWT"** (ou, com a CLI: `supabase functions deploy verificar-preco --no-verify-jwt`).
+2. **Migration:** rodar `supabase/migrations/0017_precos.sql` no SQL Editor. O resultado da última linha é o segredo (`PRECOS_SEGREDO`).
+3. **Secret:** Edge Functions → Secrets → adicionar `PRECOS_SEGREDO` com esse valor.
+4. Conferir em Integrations → Cron os jobs `crankohub-precos` (a cada 5 min) e `crankohub-precos-resumo` (diário).
+
+**Como testar**
+1. ✅ `dotnet build` dos três projetos sem erros.
+2. ✅ Leitura do preço (`index.ts` rodando no Node): Kabum (JSON-LD), Amazon (priceAmount), meta tags, `AggregateOffer`, esgotado, captcha e 403.
+3. ✅ Migration no PGlite (Postgres 19 em WASM) com `net`, `vault`, `cron` e `auth` de mentira: pedido e leitura das respostas, só grava quando muda, resposta atrasada não bagunça o histórico, falhas dobram o intervalo, resumo diário (e rodar de novo não duplica), excluir apaga tudo, link trocado volta a verificar, sem resposta em 15 min vira erro, RLS e permissões.
+4. ✅ Página no app com `CRANKOHUB_DEMO=1`: cartões, detalhe, períodos do gráfico e janela de novo produto.
+5. ⏳ Com a conta, depois dos passos do painel: cadastrar um produto da Kabum com "Testar link", ver o preço no cartão e, depois de 1 h, "há X min" mudar sozinho com o app fechado. Conferir em Database → `precos_historico` que só entram linhas quando o preço muda.

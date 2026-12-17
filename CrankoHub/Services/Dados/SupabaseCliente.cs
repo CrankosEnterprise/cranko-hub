@@ -73,6 +73,26 @@ public class SupabaseCliente
         return texto.Length == 0 ? null : JsonNode.Parse(texto);
     }
 
+    // Edge Functions podem demorar mais que a Data API (a verificar-preco abre a página da loja, até 12 s)
+    private static readonly HttpClient HttpFuncoes = new() { Timeout = TimeSpan.FromSeconds(30) };
+
+    /// <summary>
+    /// Chama uma Edge Function (ex.: "verificar-preco") com o token do usuário. Devolve o JSON da resposta mesmo
+    /// com erro HTTP, se a função respondeu em JSON. Lança <see cref="SupabaseErro"/> se não for JSON (ex.: função não publicada).
+    /// </summary>
+    public async Task<JsonNode?> Funcao(string nome, JsonNode corpo)
+    {
+        using var req = Requisicao(HttpMethod.Post, $"/functions/v1/{nome}", await Token(), corpo);
+        using var resp = await HttpFuncoes.SendAsync(req);
+        var texto = await resp.Content.ReadAsStringAsync();
+        try
+        {
+            if (JsonNode.Parse(texto) is JsonObject o && (resp.IsSuccessStatusCode || o.ContainsKey("erro"))) return o;
+        }
+        catch (JsonException) { }
+        throw SupabaseErro.De((int)resp.StatusCode, texto);
+    }
+
     // ----- Storage (capas, fase 5) -----
 
     /// <summary>Envia (ou substitui) um arquivo no bucket, ex.: ("capas", "&lt;user_id&gt;/abc.jpg").</summary>

@@ -74,6 +74,7 @@ public static class Icones
         ("livro", "Livro", Livro),
         ("musica", "Música", Musica),
         ("dinheiro", "Dinheiro", Dinheiro),
+        ("etiqueta", "Etiqueta", Etiqueta),
         ("bomba", "Combustível", Bomba),
         ("ferramenta", "Ferramenta", Ferramenta),
         ("relogio", "Relógio", Relogio),

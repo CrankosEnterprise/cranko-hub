@@ -23,6 +23,9 @@ public class EstadoApp
 
     public DadosAgenda Agenda { get; set; } = new();
 
+    /// <summary>Produtos do Verificador de Preços (o histórico vem do servidor, ver <see cref="DadosPrecos"/>).</summary>
+    public List<ProdutoPreco> Precos { get; set; } = [];
+
     public Configuracoes Config { get; set; } = new();
 }
 

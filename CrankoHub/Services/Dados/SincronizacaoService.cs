@@ -138,6 +138,7 @@ public class SincronizacaoService(ArmazenamentoService store, SupabaseCliente su
                 agendas.Insert(Math.Clamp(l.Ordem, 0, agendas.Count), a);
             }),
         Lista("eventos", d => d.Agenda.Eventos, e => e.Id),
+        Lista("precos_produtos", d => d.Precos, p => p.Id),
     ];
 
     private static Tabela Lista<T>(string nome, Func<EstadoApp, List<T>> lista, Func<T, string> id) where T : class => new(
@@ -305,6 +306,7 @@ public class SincronizacaoService(ArmazenamentoService store, SupabaseCliente su
     [
         ("agendas", "0003_agenda.sql"),
         ("eventos", "0003_agenda.sql"),
+        ("precos_produtos", "0017_precos.sql"),
     ];
 
     /// <summary>Colunas novas em tabelas que já existiam: enquanto faltarem, a coluna não é enviada nem recebida.</summary>

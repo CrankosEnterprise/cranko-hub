@@ -6,7 +6,7 @@
 [![UI](https://img.shields.io/badge/UI-Blazor%20Hybrid-purple.svg)]()
 [![Release](https://img.shields.io/github/v/release/CrankosEnterprise/cranko-hub?label=Vers%C3%A3o%20Oficial&color=8B5CF6)](https://github.com/CrankosEnterprise/cranko-hub/releases/latest)
 
-O **CrankoHub** é um aplicativo desktop para Windows e Linux que reúne num só lugar os parâmetros do dia a dia: dieta e peso, carro (abastecimentos, consumo, manutenção e documentos), assinaturas, entretenimento e tarefas. A interface é feita em Blazor Hybrid, e os dados ficam numa conta (Supabase) sincronizada entre os aparelhos, com uma cópia local para funcionar offline. Junto vêm alertas inteligentes, notificações do sistema e atualização automática pelo GitHub Releases.
+O **CrankoHub** é um aplicativo desktop para Windows e Linux que reúne num só lugar os parâmetros do dia a dia: dieta e peso, carro (abastecimentos, consumo, manutenção e documentos), assinaturas, entretenimento, tarefas, agenda e o histórico de preço dos produtos que você acompanha. A interface é feita em Blazor Hybrid, e os dados ficam numa conta (Supabase) sincronizada entre os aparelhos, com uma cópia local para funcionar offline. Junto vêm alertas inteligentes, notificações do sistema e atualização automática pelo GitHub Releases.
 
 ---
 
@@ -75,16 +75,21 @@ Baixe a versão oficial do **CrankoHub**:
 - **Agendas coloridas** (Pessoal, Trabalho, Faculdade...), que podem ser escondidas da tela, eventos de dia inteiro, **repetição** (diária, semanal em dias escolhidos, mensal, anual, até uma data) com "só este evento" ou "todos" e **lembretes** por notificação.
 - As **tarefas com prazo** aparecem no dia do prazo (as com horário de entrega, na hora certa da grade), com o check para concluir, e dá para filtrar por **quadro**. No Início, um resumo do que ainda vem hoje.
 
-### 8. Personalização
+### 8. Preços
+- **Verificador de preços:** cole o link de um produto e escolha de quanto em quanto tempo verificar (30 min a 1 vez por dia). O servidor (Supabase: pg_cron + Edge Function) abre a página e anota cada **mudança de preço** com dia e hora, **mesmo com o app fechado**.
+- Cartões com o preço atual, quanto mudou, o menor e o maior já vistos; o detalhe tem o gráfico em degraus e a lista das mudanças.
+- O banco guarda só as mudanças; o que tem mais de 90 dias vira um resumo por dia, e excluir o produto apaga o histórico dele.
+
+### 9. Personalização
 - Tema claro/escuro e **cor de destaque**.
 - **Módulos:** cada área pode ser escondida do menu, do Início e das notificações sem perder os dados.
 
-### 9. Conta e Sincronização
+### 10. Conta e Sincronização
 - **Login obrigatório (Supabase):** o app abre numa tela de login. Os usuários são criados à mão no painel do Supabase (o cadastro pelo app é fechado).
 - Os dados ficam centralizados por usuário e sincronizam item a item entre os aparelhos, inclusive as capas e os anexos das tarefas. As tabelas são protegidas por RLS, e a sessão fica guardada criptografada (DPAPI no Windows, Android Keystore no celular).
 - **Funciona offline:** cada aparelho guarda uma cópia da conta. Sem internet, o app abre com ela e envia as mudanças quando a conexão volta.
 
-### 10. Aplicativo
+### 11. Aplicativo
 - **Atualização automática:** Configurações → Aplicativo → Atualizações consulta os Releases deste repositório, sem precisar de token.
 - **Bandeja do sistema**, iniciar com o Windows e instância única.
 - **Versão Linux** nativa (Photino + WebKitGTK), com os mesmos dados e telas.
@@ -128,7 +133,8 @@ cranko-hub/
 │   ├── Android/                     # Projeto Android (.NET MAUI Blazor Hybrid), que também reaproveita os arquivos acima
 │   │   ├── Plataforma/              # Partes exclusivas do Android (seletor de arquivos, notificações, atualização por APK...)
 │   │   └── Platforms/Android/       # MainActivity, MainApplication e AndroidManifest.xml
-│   ├── supabase/migrations/         # SQL do banco (tabelas, RLS e buckets de capas e anexos)
+│   ├── supabase/migrations/         # SQL do banco (tabelas, RLS, buckets de capas e anexos, pg_cron dos Preços)
+│   ├── supabase/functions/          # Edge Functions (verificar-preco: lê o preço da página da loja)
 │   ├── wwwroot/                     # index.html, CSS, JavaScript e fontes
 │   ├── App.xaml / MainWindow.xaml   # Janela WPF com BlazorWebView
 │   ├── CrankoHub.csproj             # Projeto Windows (publica um único .exe)

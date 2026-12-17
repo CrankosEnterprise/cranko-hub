@@ -17,6 +17,7 @@ public record Modulo(string Id, string Nome, string Descricao, MarkupString Icon
     public const string Entretenimento = "entretenimento";
     public const string Tarefas = "tarefas";
     public const string Agenda = "agenda";
+    public const string Precos = "precos";
 
     // Cores padrão: as do sistema da Apple
     public static readonly IReadOnlyList<Modulo> Todos =
@@ -27,6 +28,7 @@ public record Modulo(string Id, string Nome, string Descricao, MarkupString Icon
         new(Entretenimento, "Entretenimento", "Livros, filmes, séries, animes e jogos", Icones.Entretenimento, "#FF9500"),
         new(Tarefas, "Tarefas", "Quadros Kanban e tarefas do dia", Icones.Tarefas, "#34C759"),
         new(Agenda, "Agenda", "Compromissos, horários e lembretes", Icones.Agenda, "#30B0C7"),
+        new(Precos, "Preços", "Histórico de preço dos produtos que você acompanha", Icones.Etiqueta, "#5856D6"),
     ];
 
     /// <summary>O link do módulo é o próprio Id (ex.: "dieta").</summary>

@@ -240,6 +240,15 @@ public class ArmazenamentoService
         s.Assinaturas.RemoveAll(a => a is null);
         s.Entretenimento ??= [];
         s.Entretenimento.RemoveAll(e => e is null);
+        s.Precos ??= [];
+        s.Precos.RemoveAll(p => p is null);
+        foreach (var p in s.Precos)
+        {
+            if (string.IsNullOrEmpty(p.Id)) p.Id = NovoId();
+            p.Nome ??= "";
+            p.Url ??= "";
+            if (p.Intervalo < 15) p.Intervalo = 60;
+        }
 
         foreach (var r in s.Dieta.Registros.Where(r => string.IsNullOrEmpty(r.Id))) r.Id = NovoId();
         foreach (var a in s.Carro.Abastecimentos.Where(a => string.IsNullOrEmpty(a.Id))) a.Id = NovoId();

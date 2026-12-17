@@ -1,0 +1,146 @@
+@namespace CrankoHub.Components
+@using System.Globalization
+
+@*
+    Gráfico em degraus do preço de um produto (página Preços). O preço vale do momento em que foi visto até a
+    próxima mudança, então a linha anda reta e sobe ou desce num degrau. O último preço segue até "Fim" (agora).
+    Compacto: só a linha (cartões). Completo: preços à esquerda, datas embaixo, mínimo e máximo marcados e
+    a dica de cada degrau ao passar o mouse.
+*@
+@if (_pontos.Count == 0)
+{
+    @if (!Compacto)
+    {
+        <div class="chart-empty"><span>@MsgVazia</span></div>
+    }
+}
+else
+{
+    <svg class="pr-graf @(Compacto ? "compacto" : "")" viewBox="0 0 @L @Altura" role="img" aria-label="@Rotulo" style="--c:@Cor">
+        @if (!Compacto)
+        {
+            @foreach (var v in new[] { _max, (_min + _max) / 2, _min })
+            {
+                <line class="pr-grade" x1="@I(Esq)" x2="@I(L - Dir)" y1="@I(Y(v))" y2="@I(Y(v))" />
+                @Texto(Esq - 8, Y(v) + 4, "end", ValorEixo(v))
+            }
+            @foreach (var (t, ancora) in MarcasX())
+            {
+                @Texto(X(t), Altura - 6, ancora, DataEixo(t))
+            }
+        }
+        <path class="pr-area" d="@Area()" />
+        <path class="pr-linha" d="@Linha()" />
+        @if (!Compacto)
+        {
+            @* Dica de cada degrau *@
+            @for (var i = 0; i < _degraus.Count; i++)
+            {
+                var (preco, de, ate) = _degraus[i];
+                <rect class="pr-alvo" x="@I(X(de))" y="@I(Cima)" width="@I(Math.Max(2, X(ate) - X(de)))" height="@I(Altura - Cima - Baixo)">
+                    <title>@Formatacao.Money(preco) · de @PrecosCalculos.Quando(de) até @(i == _degraus.Count - 1 ? "agora" : PrecosCalculos.Quando(ate))</title>
+                </rect>
+            }
+            @if (_temVariacao)
+            {
+                <circle class="pr-ponto minimo" cx="@I(X(_pMin.Quando))" cy="@I(Y(_pMin.Preco))" r="5"><title>Menor: @Formatacao.Money(_pMin.Preco), @PrecosCalculos.Quando(_pMin.Quando)</title></circle>
+                <circle class="pr-ponto maximo" cx="@I(X(_pMax.Quando))" cy="@I(Y(_pMax.Preco))" r="5"><title>Maior: @Formatacao.Money(_pMax.Preco), @PrecosCalculos.Quando(_pMax.Quando)</title></circle>
+            }
+        }
+        <circle class="pr-ponto atual" cx="@I(X(_fim))" cy="@I(Y(_pontos[^1].Preco))" r="@(Compacto ? 3 : 4.5)" />
+    </svg>
+}
+
+@code {
+    /// <summary>Os preços em ordem de tempo (ver <see cref="PrecosCalculos.Pontos"/>).</summary>
+    [Parameter] public IReadOnlyList<PontoPreco> Pontos { get; set; } = [];
+
+    /// <summary>Até quando o último preço vale (normalmente, agora).</summary>
+    [Parameter] public DateTimeOffset? Fim { get; set; }
+
+    [Parameter] public string Cor { get; set; } = "var(--accent)";
+
+    [Parameter] public int Altura { get; set; } = 240;
+
+    [Parameter] public bool Compacto { get; set; }
+
+    [Parameter] public string MsgVazia { get; set; } = "O histórico aparece depois da primeira verificação.";
+
+    [Parameter] public string Rotulo { get; set; } = "Histórico de preço";
+
+    private const int L = 800;
+    private int Esq => Compacto ? 2 : 78;
+    private int Dir => Compacto ? 4 : 12;
+    private int Cima => Compacto ? 4 : 12;
+    private int Baixo => Compacto ? 4 : 26;
+
+    private List<PontoPreco> _pontos = [];
+    private List<(double Preco, DateTimeOffset De, DateTimeOffset Ate)> _degraus = [];
+    private DateTimeOffset _inicio, _fim;
+    private double _min, _max;
+    private PontoPreco _pMin, _pMax;
+    private bool _temVariacao;
+
+    protected override void OnParametersSet()
+    {
+        _pontos = [.. Pontos.OrderBy(p => p.Quando)];
+        if (_pontos.Count == 0) return;
+        _inicio = _pontos[0].Quando;
+        _fim = Fim is { } f && f > _pontos[^1].Quando ? f : _pontos[^1].Quando;
+        if (_fim <= _inicio) _inicio = _fim.AddHours(-1);
+
+        _degraus = [];
+        for (var i = 0; i < _pontos.Count; i++)
+        {
+            var p = _pontos[i];
+            var ate = i + 1 < _pontos.Count ? _pontos[i + 1].Quando : _fim;
+            if (_degraus.Count > 0 && Math.Abs(_degraus[^1].Preco - p.Preco) < 0.005) _degraus[^1] = _degraus[^1] with { Ate = ate };
+            else _degraus.Add((p.Preco, p.Quando, ate));
+        }
+
+        // Marcados no começo do degrau (quando o preço chegou lá); empate: o mais recente
+        var inicios = _degraus.Select(x => new PontoPreco(x.De, x.Preco)).ToList();
+        _pMin = inicios.Aggregate((a, b) => b.Preco <= a.Preco ? b : a);
+        _pMax = inicios.Aggregate((a, b) => b.Preco >= a.Preco ? b : a);
+        _temVariacao = _pMax.Preco - _pMin.Preco >= 0.005;
+        var folga = _temVariacao ? (_pMax.Preco - _pMin.Preco) * 0.12 : Math.Max(_pMin.Preco * 0.05, 1);
+        _min = Math.Max(0, _pMin.Preco - folga);
+        _max = _pMax.Preco + folga;
+    }
+
+    private double X(DateTimeOffset t) =>
+        Esq + (L - Esq - Dir) * Math.Clamp((t - _inicio).TotalSeconds / Math.Max(1, (_fim - _inicio).TotalSeconds), 0, 1);
+
+    private double Y(double v) => Cima + (Altura - Cima - Baixo) * (1 - (v - _min) / Math.Max(0.01, _max - _min));
+
+    private string Linha()
+    {
+        var s = new System.Text.StringBuilder($"M{I(X(_degraus[0].De))},{I(Y(_degraus[0].Preco))}");
+        foreach (var (preco, de, ate) in _degraus)
+            s.Append($" V{I(Y(preco))} H{I(X(ate))}");
+        return s.ToString();
+    }
+
+    private string Area() => $"{Linha()} V{I(Altura - Baixo)} H{I(X(_degraus[0].De))} Z";
+
+    private IEnumerable<(DateTimeOffset T, string Ancora)> MarcasX()
+    {
+        yield return (_inicio, "start");
+        if ((_fim - _inicio).TotalHours >= 6) yield return (_inicio + (_fim - _inicio) / 2, "middle");
+        yield return (_fim, "end");
+    }
+
+    private string DataEixo(DateTimeOffset t)
+    {
+        var local = t.ToLocalTime().DateTime;
+        return (_fim - _inicio).TotalHours < 36 ? local.ToString("HH:mm") : (_fim - _inicio).TotalDays > 400 ? local.ToString("MM/yy") : local.ToString("dd/MM");
+    }
+
+    private static string ValorEixo(double v) => Formatacao.Money(v, v >= 1000 ? 0 : 2);
+
+    // <text> do SVG não pode ser escrito direto num bloco de código do Razor (é a tag especial dele)
+    private static MarkupString Texto(double x, double y, string ancora, string conteudo) =>
+        new($"<text class=\"pr-eixo\" x=\"{I(x)}\" y=\"{I(y)}\" text-anchor=\"{ancora}\">{System.Net.WebUtility.HtmlEncode(conteudo)}</text>");
+
+    private static string I(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}
