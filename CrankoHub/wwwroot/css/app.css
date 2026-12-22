@@ -344,7 +344,8 @@ html.inativa .semaforo:not(:hover) button { background: #c9cbd0; box-shadow: ins
    lista com o pontinho da cor de cada área; o item aberto vira uma "pílula" branca (claro) ou acesa na cor (escuro) */
 .app.com-lateral { flex-direction: row; }
 .lateral { flex: none; width: 236px; display: flex; flex-direction: column; padding: 16px 12px 10px; min-height: 0; -webkit-user-select: none; user-select: none; }
-.lateral .semaforo { padding: 2px 6px 24px; }
+/* Mesma posição do semáforo e do botão na .topo-lateral: ocultar e mostrar ficam no mesmo ponto da tela */
+.lateral-topo { flex: none; display: flex; align-items: center; gap: 14px; margin: -6px 0 12px; padding-left: 6px; }
 .lateral .marca { padding: 0 8px 22px; }
 .nav-lateral { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; scrollbar-width: none; }
 .nav-grupo { padding: 16px 10px 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
@@ -371,10 +372,11 @@ html.inativa .semaforo:not(:hover) button { background: #c9cbd0; box-shadow: ins
 }
 .lateral-pe { display: flex; align-items: center; gap: 4px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
 .lateral-pe .conta { flex: 1; min-width: 0; }
+.lateral-pe .ocultar-gaveta { display: none; }
 .app.com-lateral .palco { margin: 8px 8px 8px 0; }
 .app.com-lateral.maximizada .palco { margin: 0; }
 .app.com-lateral .content { padding-top: 30px; }
-/* Lateral oculta (botão no pé dela): sobra a barra fina .topo-lateral, com o botão para mostrar de novo.
+/* Lateral oculta (botão no topo dela): sobra a barra fina .topo-lateral, com o botão para mostrar de novo.
    Com a lateral à mostra a barra some; em tela estreita (Responsivo) ela fica sempre e a lateral vira gaveta */
 .topo-lateral { grid-template-columns: minmax(0, 1fr) auto; }
 .topo-lateral .topo-esq { gap: 14px; }
@@ -1073,7 +1075,8 @@ a.bloco:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px color-mix(in 
     transform: translateX(-105%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s;
   }
   .app.com-lateral.gaveta-aberta .lateral { transform: none; visibility: visible; transition: transform .22s ease; }
-  .app.com-lateral .lateral .semaforo { display: none; }
+  .app.com-lateral .lateral .lateral-topo { display: none; }
+  .lateral-pe .ocultar-gaveta { display: grid; }
   .app.com-lateral .lateral .marca { padding-top: 4px; }
   .lateral-fundo { display: block; position: fixed; inset: 0; z-index: 59; background: rgba(0, 0, 0, .38); animation: fundo-entra .2s ease-out; }
 }

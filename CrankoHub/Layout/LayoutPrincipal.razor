@@ -30,8 +30,9 @@
 
     @if (Lateral)
     {
-        @* Menu na lateral (Configurações → Aparência → Menu): semáforo e marca em cima, as áreas com o pontinho
-           da cor de cada uma, Configurações em "Sistema" e, no pé, a conta, o tema e o botão de ocultar.
+        @* Menu na lateral (Configurações → Aparência → Menu): semáforo, botão de ocultar e marca em cima, as áreas
+           com o pontinho da cor de cada uma, Configurações em "Sistema" e, no pé, a conta e o tema (na gaveta da
+           tela estreita o botão de ocultar fica no pé).
            Escondida (ou em tela estreita, onde ela vira gaveta por cima) sobra a barra fina .topo-lateral com o botão
            para mostrar. As duas existem sempre; o CSS decide qual aparece *@
         <header class="topo topo-lateral" data-arrastar>
@@ -54,7 +55,10 @@
             <div class="lateral-fundo" aria-hidden="true" @onclick="FecharGaveta"></div>
         }
         <aside class="lateral" data-arrastar>
-            @Semaforo
+            <div class="lateral-topo">
+                @Semaforo
+                <button type="button" class="icon-btn" aria-label="Ocultar o menu" title="Ocultar o menu" @onclick="OcultarLateral">@Icones.Menu</button>
+            </div>
             @Marca
             <nav class="nav-lateral" aria-label="Áreas">
                 <NavLink href="" Match="NavLinkMatch.All">@Icones.Inicio<span>Início</span></NavLink>
@@ -75,7 +79,7 @@
                     <ContaRodape />
                 }
                 <button class="icon-btn" aria-label="Alternar tema claro/escuro" title="Alternar tema" @onclick="AlternarTema">@Icones.Lua@Icones.Sol</button>
-                <button type="button" class="icon-btn" aria-label="Ocultar o menu" title="Ocultar o menu" @onclick="OcultarLateral">@Icones.Painel</button>
+                <button type="button" class="icon-btn ocultar-gaveta" aria-label="Ocultar o menu" title="Ocultar o menu" @onclick="OcultarLateral">@Icones.Painel</button>
             </div>
         </aside>
     }
@@ -155,7 +159,7 @@
         }
     }
 
-    // Botão no pé da lateral: esconde a lateral fixa (tela larga) e fecha a gaveta (estreita)
+    // Botão de ocultar (em cima na lateral fixa, no pé na gaveta): esconde a lateral fixa (tela larga) e fecha a gaveta (estreita)
     private void OcultarLateral()
     {
         _gaveta = false;
