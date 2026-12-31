@@ -80,6 +80,9 @@
     case "calculadoras":
         <AbaCalculadoras @key="v.Id" Veiculo="v" />
         break;
+    case "motor":
+        <AbaMotor @key="v.Id" Veiculo="v" AbrirFicha="@(() => Abrir("veiculo"))" />
+        break;
     case "documentos":
         <AbaDocumentos @key="v.Id" Veiculo="v" Alterado="StateHasChanged" />
         break;
@@ -251,6 +254,7 @@
         ("consumo", "Abastecimentos e consumo"),
         ("manutencao", "Manutenção"),
         ("documentos", "Documentos"),
+        ("motor", "Motor"),
         ("calculadoras", "Calculadoras"),
         ("veiculo", "Veículos"),
     ];

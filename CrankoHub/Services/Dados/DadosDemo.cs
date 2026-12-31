@@ -33,6 +33,22 @@ public static class DadosDemo
             Id = "demo-civic", Nome = "Civic", Marca = "Honda", Ano = 2019,
             Ficha = new FichaVeiculo { Versao = "EXL 2.0", Placa = "FHK-2B47", TanqueLitros = 47, Cor = "Prata" },
         };
+        // Gol GTI com um projeto turbo (aba Motor)
+        var gol = new Veiculo
+        {
+            Id = "demo-gol", Nome = "Gol GTI", Marca = "Volkswagen", Ano = 1992,
+            Ficha = new FichaVeiculo { Versao = "Gol GTI 2.0", Cilindrada = 2.0, Valvulas = 8, PotenciaCv = 112, TorqueKgfm = 17.5, PesoKg = 1025, Combustivel = "Gasolina" },
+            Projetos =
+            [
+                new()
+                {
+                    Id = "demo-proj", Nome = "Turbo de rua",
+                    Comando = new() { Modelo = "272", DuracaoAdm = 272, DuracaoEsc = 272, LevanteAdm = 11, LevanteEsc = 11, Lobe = 110 },
+                    Alimentacao = new() { Sistema = "programavel", Combustivel = "etanol", BicoLbH = 60 },
+                    Sobre = new() { Tipo = "turbo", Turbina = "t50_48", RotorFrio = 50, ArFria = .5, RotorQuente = 51, ArQuente = .48, Geracao = "convencional", Mancal = "bucha", Pressao = 1, Intercooler = "grande" },
+                },
+            ],
+        };
         var abastecimentos = new List<Abastecimento>();
         double[] kmls = [10.9, 11.4, 11.1, 12.3, 11.6, 10.8, 11.9, 12.1, 11.5, 11.2, 12.4, 11.8];
         string[] postos = ["Shell · Av. Brasil", "Ipiranga · Centro", "Petrobras · Rod. SP-330"];
@@ -123,7 +139,7 @@ public static class DadosDemo
         return new EstadoApp
         {
             Dieta = dieta,
-            Carro = new DadosCarro { Veiculos = [civic], Ativo = civic.Id, Abastecimentos = abastecimentos, Manutencoes = manutencoes, Documentos = documentos },
+            Carro = new DadosCarro { Veiculos = [civic, gol], Ativo = civic.Id, Abastecimentos = abastecimentos, Manutencoes = manutencoes, Documentos = documentos },
             Assinaturas = assinaturas,
             Agenda = agenda,
             Tarefas = tarefas,

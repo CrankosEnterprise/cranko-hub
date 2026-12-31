@@ -14,4 +14,7 @@ public class Veiculo
 
     /// <summary>Dados opcionais (motor, câmbio, FIPE...).</summary>
     public FichaVeiculo? Ficha { get; set; }
+
+    /// <summary>Projetos de motor (aba Motor). Null = nunca usou; lista vazia = apagou todos.</summary>
+    public List<ProjetoMotor>? Projetos { get; set; }
 }

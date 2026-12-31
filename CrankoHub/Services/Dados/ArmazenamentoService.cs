@@ -222,6 +222,13 @@ public class ArmazenamentoService
         s.Carro.Documentos.RemoveAll(x => x is null);
         s.Carro.Veiculos ??= [];
         s.Carro.Veiculos.RemoveAll(v => v is null);
+        foreach (var p in s.Carro.Veiculos.Where(v => v.Projetos is not null).SelectMany(v => { v.Projetos!.RemoveAll(p => p is null); return v.Projetos; }))
+        {
+            if (string.IsNullOrEmpty(p.Id)) p.Id = NovoId();
+            p.Nome ??= "";
+            p.Bloco ??= new(); p.Cabecote ??= new(); p.Comando ??= new(); p.Admissao ??= new();
+            p.Alimentacao ??= new(); p.Escape ??= new(); p.Sobre ??= new(); p.Transmissao ??= new();
+        }
         if (!s.Carro.Veiculos.Any(v => v.Id == s.Carro.Ativo))
             s.Carro.Ativo = s.Carro.Veiculos.FirstOrDefault()?.Id ?? "";
         s.Config ??= new Configuracoes();

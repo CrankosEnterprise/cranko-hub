@@ -88,7 +88,21 @@ public class SincronizacaoService(ArmazenamentoService store, SupabaseCliente su
                 if (p.ResumoOculto is not null) d.Config.ResumoOculto = p.ResumoOculto;
             }),
         Lista("registros_peso", d => d.Dieta.Registros, r => r.Id),
-        Lista("veiculos", d => d.Carro.Veiculos, v => v.Id),
+        new("veiculos", typeof(Veiculo),
+            d => d.Carro.Veiculos.Select(v => (v.Id, (object)v)),
+            (d, o, id) =>
+            {
+                var l = d.Carro.Veiculos;
+                var i = l.FindIndex(v => v.Id == id);
+                if (o is not Veiculo novo)
+                {
+                    if (i >= 0) l.RemoveAt(i);
+                    return;
+                }
+                // null: a coluna ainda não existe (0018) ou nunca foi preenchida; ficam os projetos do aparelho
+                if (i >= 0) novo.Projetos ??= l[i].Projetos;
+                if (i >= 0) l[i] = novo; else l.Add(novo);
+            }),
         Lista("abastecimentos", d => d.Carro.Abastecimentos, a => a.Id),
         Lista("manutencoes", d => d.Carro.Manutencoes, m => m.Id),
         Lista("documentos_carro", d => d.Carro.Documentos, x => x.Id),
@@ -332,6 +346,7 @@ public class SincronizacaoService(ArmazenamentoService store, SupabaseCliente su
         ("perfis", "modulos_personalizados", "0013_modulos_personalizados.sql"),
         ("perfis", "etiquetas_tarefas", "0014_tarefas_etiquetas.sql"),
         ("perfis", "resumo_oculto", "0016_resumo_oculto.sql"),
+        ("veiculos", "projetos", "0018_veiculo_projetos.sql"),
     ];
 
     /// <summary>

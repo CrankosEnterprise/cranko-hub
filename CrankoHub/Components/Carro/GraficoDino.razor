@@ -1,0 +1,75 @@
+@namespace CrankoHub.Components
+@using System.Globalization
+
+@* Curva de dinamômetro (aba Motor): o projeto em linha cheia e o original tracejado, por rpm. *@
+<svg class="pr-graf mt-graf" viewBox="0 0 @L @Altura" role="img" aria-label="@($"Curva de {(Torque ? "torque" : "potência")} por rotação")" style="--c:@Cor">
+    @foreach (var v in MarcasY())
+    {
+        <line class="pr-grade" x1="@Esq" x2="@(L - Dir)" y1="@I(Y(v))" y2="@I(Y(v))" />
+        @Texto(Esq - 8, Y(v) + 4, "end", Formatacao.Num(v, 0))
+    }
+    @for (var r = 1000; r <= _rpmMax; r += 1000)
+    {
+        @Texto(X(r), Altura - 6, r == 1000 ? "start" : "middle", Formatacao.Num(r, 0))
+    }
+    <path class="pr-area" d="@($"{Linha(Projeto)} V{I(Altura - Baixo)} H{I(X(Projeto[0].Rpm))} Z")" />
+    <path class="mt-original" d="@Linha(Original)" />
+    <path class="pr-linha" d="@Linha(Projeto)" />
+    <circle class="pr-ponto atual" cx="@I(X(_pico.Rpm))" cy="@I(Y(Valor(_pico)))" r="5" />
+    @for (var r = 1000; r < _rpmMax; r += 250)
+    {
+        var rpm = r;
+        <rect class="pr-alvo" x="@I(X(rpm - 125))" y="@Cima" width="@I(X(rpm + 125) - X(rpm - 125))" height="@(Altura - Cima - Baixo)"><title>@Dica(rpm)</title></rect>
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PontoCurva> Original { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<PontoCurva> Projeto { get; set; } = [];
+
+    /// <summary>Mostra torque (kgfm) em vez de potência (cv).</summary>
+    [Parameter] public bool Torque { get; set; }
+
+    [Parameter] public string Cor { get; set; } = "var(--accent)";
+
+    private const int L = 1000, Altura = 280, Esq = 46, Dir = 16, Cima = 14, Baixo = 28;
+    private double _max = 1, _rpmMax = 6000;
+    private PontoCurva _pico = new(0, 0, 0);
+
+    protected override void OnParametersSet()
+    {
+        _pico = Projeto.MaxBy(Valor)!;
+        _max = Math.Max(Valor(_pico), Original.Max(Valor)) * 1.08;
+        _rpmMax = Math.Max(Projeto[^1].Rpm, Original[^1].Rpm);
+    }
+
+    private double Valor(PontoCurva p) => Torque ? p.Torque : p.Cv;
+
+    private IEnumerable<double> MarcasY()
+    {
+        var bruto = _max / 4;
+        var pot = Math.Pow(10, Math.Floor(Math.Log10(bruto)));
+        var passo = new[] { 1, 2, 2.5, 5, 10 }.Select(x => x * pot).First(x => x >= bruto * .8);
+        for (var v = 0.0; v <= _max; v += passo) yield return v;
+    }
+
+    private string Dica(double rpm)
+    {
+        string Em(IReadOnlyList<PontoCurva> c)
+        {
+            var t = SimuladorMotor.TorqueEm(c, rpm);
+            return t <= 0 ? "acima do corte" : $"{Formatacao.Num(t * rpm / 716.2, 0)} cv · {Formatacao.Num(t, 1)} kgfm";
+        }
+        return $"{Formatacao.Num(rpm, 0)} rpm\nProjeto: {Em(Projeto)}\nOriginal: {Em(Original)}";
+    }
+
+    private double X(double rpm) => Esq + (L - Esq - Dir) * Math.Clamp((rpm - 1000) / (_rpmMax - 1000), 0, 1);
+    private double Y(double v) => Cima + (Altura - Cima - Baixo) * (1 - v / _max);
+    private string Linha(IReadOnlyList<PontoCurva> c) => "M" + string.Join(" L", c.Select(p => $"{I(X(p.Rpm))},{I(Y(Valor(p)))}"));
+
+    // <text> do SVG não pode ser escrito direto num bloco de código do Razor (é a tag especial dele)
+    private static MarkupString Texto(double x, double y, string ancora, string conteudo) =>
+        new($"<text class=\"pr-eixo\" x=\"{I(x)}\" y=\"{I(y)}\" text-anchor=\"{ancora}\">{conteudo}</text>");
+
+    private static string I(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

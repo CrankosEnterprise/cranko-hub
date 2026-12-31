@@ -2244,3 +2244,61 @@ select option, select optgroup { background-color: var(--surface); color: var(--
   .pr-cartoes { grid-template-columns: minmax(0, 1fr); }
   .pr-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ===== Carro: aba Motor (projetos de preparação) ===== */
+.mt-convite { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 44px 24px; text-align: center; }
+.mt-convite p { max-width: 560px; color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
+.mt-barra { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.mt-projetos, .mt-acoes { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.mt-numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 0; }
+.mt-numeros > div { min-width: 0; padding-right: 14px; }
+.mt-numeros > div + div { padding-left: 20px; box-shadow: -1px 0 0 var(--card-line); }
+.mt-numeros .rot { display: block; color: var(--muted); font-size: 12.5px; }
+.mt-numeros .cv-delta { color: var(--muted); }
+.mt-numeros .cv-delta.bom, .mt-etapas .bom { color: var(--good); }
+.mt-numeros .cv-delta.ruim, .mt-etapas .ruim { color: var(--bad); }
+.mt-graf-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 20px 0 8px; }
+.mt-legenda { display: flex; gap: 16px; font-size: 12.5px; color: var(--text-2); }
+.mt-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.mt-legenda i { width: 16px; height: 3px; border-radius: 2px; }
+.mt-legenda i.tracejado { height: 0; border-top: 2px dashed var(--muted); border-radius: 0; }
+.mt-graf .mt-original { fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
+.mt-nota { font-size: 12px; margin-top: 8px; }
+.mt-grade { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.mt-secoes, .mt-lado { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mt-secoes { gap: 10px; }
+.mt-lado { position: sticky; top: 14px; }
+.mt-secao { padding: 0; }
+.mt-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 20px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius); }
+.mt-cab:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.mt-cab span { display: flex; flex-direction: column; min-width: 0; }
+.mt-cab b { font-size: 14px; font-weight: 700; }
+.mt-cab small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-cab svg { flex: none; width: 16px; height: 16px; color: var(--muted); transform: rotate(180deg); transition: transform .15s; }
+.mt-secao.aberta .mt-cab svg { transform: none; }
+.mt-secao.aberta .mt-cab small { white-space: normal; }
+.mt-corpo { padding: 2px 20px 18px; }
+.mt-corpo .form-grid { align-items: end; }
+.mt-campos { margin-top: 12px; }
+.mt-marchas { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px 10px; }
+.mt-info { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.mt-info b { color: var(--text); }
+.mt-link { color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.mt-link-linha { display: flex; gap: 16px; margin-top: 8px; }
+.tabela-limpa.mt-etapas td { white-space: normal; padding: 8px 0; font-size: 13px; }
+.tabela-limpa.mt-etapas td.num { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tabela-limpa.mt-etapas .mt-total td { font-weight: 700; }
+.mt-aviso { padding: 11px 0; box-shadow: 0 -1px 0 var(--card-line); font-size: 13px; }
+.b-cab + .mt-aviso { box-shadow: none; padding-top: 0; }
+.mt-aviso .badge { margin-right: 6px; }
+.mt-aviso p { margin-top: 4px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+@container conteudo (max-width: 1000px) {
+  .mt-grade { grid-template-columns: minmax(0, 1fr); }
+  .mt-lado { position: static; order: -1; }
+}
+@container conteudo (max-width: 760px) {
+  .mt-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mt-numeros > div:nth-child(odd) { padding-left: 0; box-shadow: none; }
+  .mt-graf .pr-eixo { font-size: 22px; }
+  .mt-numeros .cv-v small { display: block; margin-left: 0; }
+}

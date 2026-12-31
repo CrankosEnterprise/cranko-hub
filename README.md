@@ -51,10 +51,11 @@ Baixe a versão oficial do **CrankoHub**:
 - Gráficos de **evolução do peso** e de **variação semanal**, além do histórico completo.
 
 ### 3. Carro
-- **Vários veículos**, organizados em abas: abastecimentos, consumo, manutenção, documentos e calculadoras.
+- **Vários veículos**, organizados em abas: abastecimentos, consumo, manutenção, documentos, motor e calculadoras.
 - **Consumo:** km/l e custo por km por período, com gráficos.
 - **Manutenção:** histórico, mais lembretes por km ou por data, com o **orçamento e a nota fiscal** (PDF ou foto) anexados a cada serviço.
 - **Documentos:** IPVA, licenciamento, seguro e CNH, com vencimento e opção de marcar como pago.
+- **Motor:** projetos de preparação com foco no **VW AP** (1.6, 1.8, 2.0, GTI 16V, Golf fluxo cruzado e 1.8 20V Turbo). Troque bloco, taxa, cabeçote, comando (com duração, levante e lobe), turbina (A/R e rotor das caixas quente e fria), injeção, escape, nitro e câmbio, e veja a estimativa de cv e torque sobre o original, a curva e os pontos que não aguentam.
 - **Calculadoras:** *Custo de viagem*.
 
 ### 4. Assinaturas
@@ -108,7 +109,7 @@ cranko-hub/
 │   │                                # CrankoHub.Pages, CrankoHub.Services etc.
 │   ├── Pages/                       # Telas .razor, uma pasta por módulo
 │   │   ├── Carro/                   # Carro.razor, ModoCarro.razor
-│   │   │   └── Abas/                # Abas do Carro (Abastecimentos, Consumo, Manutenção, Documentos, Calculadoras)
+│   │   │   └── Abas/                # Abas do Carro (Abastecimentos, Consumo, Manutenção, Documentos, Motor, Calculadoras)
 │   │   └── Conta/                   # Minha Conta e Configurações
 │   ├── Components/                  # Componentes reutilizáveis
 │   │   ├── Comum/                   # Ícones, diálogos, toasts, botões do topo, anexos, Delta

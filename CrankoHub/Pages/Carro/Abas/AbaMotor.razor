@@ -1,0 +1,622 @@
+@namespace CrankoHub.Pages.CarroAbas
+@* Aba "Motor" do Carro: projetos de preparação (bloco, cabeçote, comando, turbo, injeção, câmbio...) e a estimativa de
+   quanto o cv e o torque de fábrica sobem ou descem. As peças ficam no CatalogoMotor; a conta, no SimuladorMotor. *@
+@using System.Text.Json
+@inject ArmazenamentoService Store
+@inject ToastService Toast
+@inject IDialogoService Dialogo
+
+<DialogoTexto @ref="_pergunta" />
+
+@if (Atual is not { } p)
+{
+    var fab = SimuladorMotor.MotorOriginal(Veiculo, null);
+    <section class="card mt-convite">
+        <span class="veiculo-icone" aria-hidden="true">@Icones.Ferramenta</span>
+        <h2>Monte o motor do @Veiculo.Nome</h2>
+        <p>Escolha comando, turbina, cabeçote, injeção, câmbio e o que mais quiser trocar. O app parte dos <b>@Num(fab.Cv, 0) cv</b> e <b>@Num(fab.Torque, 1) kgfm</b> @(FichaCompleta ? "da ficha" : fab.Chave == CatalogoMotor.Outro ? "(estimados pela cilindrada)" : $"do {fab.Nome}") e mostra quanto cada peça soma ou tira.</p>
+        @if (!FichaCompleta) { <button type="button" class="b-link mt-link" @onclick="AbrirFicha">Completar potência e torque na ficha antes</button> }
+        <button class="btn primary" type="button" @onclick="Novo">@Icones.Mais Novo projeto</button>
+    </section>
+    return;
+}
+
+@{
+    var r = SimuladorMotor.Simular(Veiculo, p);
+    var cor = Modulo.CorDe(Store.Dados.Config, Modulo.Carro);
+    var m = r.Motor;
+    var cab = CatalogoMotor.CabecoteDe(p.Cabecote.Tipo ?? m.Cabecote);
+    var refCmd = CatalogoMotor.ComandoDe(p.Cabecote.Tipo is null || p.Cabecote.Tipo == m.Cabecote ? m.Comando : cab.Comando)!;
+    var dCv = r.Cv - r.CvOriginal;
+    var dTq = r.Torque - r.TorqueOriginal;
+}
+
+<div class="mt-barra">
+    <div class="mt-projetos">
+        @foreach (var x in Projetos)
+        {
+            <button type="button" class="btn sm @(x.Id == p.Id ? "ligado" : "")" aria-pressed="@(x.Id == p.Id ? "true" : "false")" @onclick="() => _abertos[Veiculo.Id] = x.Id">@x.Nome</button>
+        }
+        <button type="button" class="btn sm" @onclick="Novo">@Icones.Mais Novo</button>
+    </div>
+    <div class="mt-acoes">
+        <button type="button" class="btn sm" @onclick="Renomear">Renomear</button>
+        <button type="button" class="btn sm" @onclick="Duplicar">Duplicar</button>
+        <button type="button" class="btn sm danger" @onclick="Excluir">Excluir</button>
+    </div>
+</div>
+
+<section class="card brilho mt-resultado" style="--c:@cor">
+    <div class="mt-numeros">
+        <div>
+            <span class="rot">Potência estimada</span>
+            <div class="cv-v">@Num(r.Cv, 0)<small>cv a @Num(r.RpmCv, 0) rpm</small></div>
+            @Diferenca(dCv, r.CvOriginal, "cv", 0)
+            <span class="rot">original @Num(r.CvOriginal, 0) cv · na roda ≈ @Num(r.CvRoda, 0) cv</span>
+        </div>
+        <div>
+            <span class="rot">Torque estimado</span>
+            <div class="cv-v">@Num(r.Torque, 1)<small>kgfm a @Num(r.RpmTorque, 0) rpm</small></div>
+            @Diferenca(dTq, r.TorqueOriginal, "kgfm", 1)
+            <span class="rot">original @Num(r.TorqueOriginal, 1) kgfm</span>
+        </div>
+        <div>
+            @{ var (b0, b1) = (r.TorqueOriginalEm(2000), r.TorqueEm(2000)); }
+            <span class="rot">Torque em baixa (2.000 rpm)</span>
+            <div class="cv-v">@Num(b1, 1)<small>kgfm</small></div>
+            @Diferenca(b1 - b0, b0, "kgfm", 1)
+            <span class="rot">original @Num(b0, 1) kgfm</span>
+        </div>
+        <div>
+            <span class="rot">0 a 100 km/h</span>
+            @if (r.Desempenho?.ZeroACem is double z)
+            {
+                <div class="cv-v">@Num(z, 1)<small>s</small></div>
+                @if (r.DesempenhoOriginal?.ZeroACem is double z0) { <span class="cv-delta @Sinal(z0 - z, .05)">@(Math.Abs(z - z0) < .05 ? "igual ao original" : $"{ComSinal(z - z0, 1)} s")</span> }
+                <span class="rot">400 m em @Num(r.Desempenho.Quatrocentos, 1) s · final ≈ @Num(r.Desempenho.Final, 0) km/h</span>
+            }
+            else
+            {
+                <div class="cv-v">—</div>
+                <span class="rot">Informe o peso em Câmbio e pneus</span>
+            }
+        </div>
+    </div>
+    <div class="mt-graf-topo">
+        <div class="chips mini">
+            <button type="button" class="chip @(_verTorque ? "" : "active")" @onclick="() => _verTorque = false">Potência (cv)</button>
+            <button type="button" class="chip @(_verTorque ? "active" : "")" @onclick="() => _verTorque = true">Torque (kgfm)</button>
+        </div>
+        <div class="mt-legenda"><span><i style="background:@cor"></i>Projeto</span><span><i class="tracejado"></i>Original</span></div>
+    </div>
+    <GraficoDino Original="r.CurvaOriginal" Projeto="r.Curva" Torque="_verTorque" Cor="@cor" />
+    <p class="muted mt-nota">Estimativa para comparar receitas. O número final depende do acerto e só o dinamômetro confirma.</p>
+</section>
+
+<div class="mt-grade">
+    <div class="mt-secoes">
+        @* ---- Motor ---- *@
+        @Secao("motor", "Motor", p.Motor is null || p.Motor == r.Original.Chave ? r.Original.Nome : $"Troca por {m.Nome}", @<div>
+            <div class="form-grid">
+                <label class="field"><span>Motor de fábrica do carro</span>
+                    <select value="@r.Original.Chave" @onchange="e => TrocarOriginal(p, Txt(e))">@OpcoesMotor(null)</select></label>
+                <label class="field"><span>Motor do projeto</span>
+                    <select value="@(p.Motor ?? "")" @onchange="e => TrocarMotor(p, Txt(e))">
+                        <option value="">O mesmo de fábrica</option>
+                        @OpcoesMotor(r.Original.Chave)
+                    </select></label>
+                @if (p.Motor is not null)
+                {
+                    @Numero("Potência de fábrica desse motor (cv)", p.MotorCv, m.Cv, x => p.MotorCv = x, 0, 20, 2000)
+                    @Numero("Torque de fábrica desse motor (kgfm)", p.MotorTorque, m.Torque, x => p.MotorTorque = x, 1, 3, 200)
+                }
+                @Numero("Corte de giro (rpm)", p.Corte, m.Corte, x => p.Corte = x, 0, 3000, 12000)
+            </div>
+            <p class="mt-info">
+                @if (FichaCompleta) { <span>De fábrica: <b>@Num(r.CvOriginal, 0) cv</b> e <b>@Num(r.TorqueOriginal, 1) kgfm</b>, da ficha do veículo.</span> }
+                else
+                {
+                    <span>A ficha do veículo está sem potência ou torque; @(r.Original.Chave == CatalogoMotor.Outro ? "o que falta foi estimado pela cilindrada, então complete para a conta valer" : $"usei os valores de referência do {r.Original.Nome}").</span>
+                    <button type="button" class="b-link mt-link" @onclick="AbrirFicha">Completar a ficha</button>
+                }
+                @if (p.MotorOriginal is null) { <span class="muted">Motor identificado por marca, modelo, cilindrada e ano. A FIPE não diz se é AP: troque aqui se estiver errado.</span> }
+                @if (r.Original.Chave == "ap16") { <span class="muted">Alguns Gol e Voyage 1.6 dos anos 90 saíram com o AE-1600 (CHT), que não é AP. Nesse caso escolha "AE-1600 (CHT)".</span> }
+            </p>
+        </div>)
+
+        @* ---- Bloco ---- *@
+        @Secao("bloco", "Bloco, pistões e taxa", Resumir(
+            p.Bloco.Diametro is null && p.Bloco.Curso is null ? null : $"{Num(r.Litros * 1000, 0)} cm³", p.Bloco.Taxa is null ? null : $"taxa {Num(r.Taxa, 1)}:1",
+            Nome(CatalogoMotor.Pistoes, p.Bloco.Pistoes, "Pistões"), Nome(CatalogoMotor.Bielas, p.Bloco.Bielas, "Bielas"), Nome(CatalogoMotor.Virabrequins, p.Bloco.Virabrequim, "Virabrequim"), Nome(CatalogoMotor.Juntas, p.Bloco.Junta, "Junta")), @<div>
+            <div class="form-grid cols-4">
+                @Numero("Diâmetro do pistão (mm)", p.Bloco.Diametro, m.Diametro, x => p.Bloco.Diametro = x, 2, 50, 120)
+                @Numero("Curso do virabrequim (mm)", p.Bloco.Curso, m.Curso, x => p.Bloco.Curso = x, 2, 40, 130)
+                @Numero("Comprimento da biela (mm)", p.Bloco.Biela, m.Biela > 0 ? m.Biela : null, x => p.Bloco.Biela = x, 1, 90, 220)
+                @Numero("Altura do bloco (mm)", p.Bloco.Altura, m.Altura > 0 ? m.Altura : null, x => p.Bloco.Altura = x, 1, 150, 320)
+                @Numero("Taxa de compressão (:1)", p.Bloco.Taxa, m.Taxa, x => p.Bloco.Taxa = x, 2, 6, 18)
+                @Lista("Pistões", CatalogoMotor.Pistoes, p.Bloco.Pistoes, x => p.Bloco.Pistoes = x)
+                @Lista("Bielas", CatalogoMotor.Bielas, p.Bloco.Bielas, x => p.Bloco.Bielas = x)
+                @Lista("Virabrequim", CatalogoMotor.Virabrequins, p.Bloco.Virabrequim, x => p.Bloco.Virabrequim = x)
+                @Lista("Junta e prisioneiros", CatalogoMotor.Juntas, p.Bloco.Junta, x => p.Bloco.Junta = x)
+                @Lista("Volante", CatalogoMotor.Volantes, p.Bloco.Volante, x => p.Bloco.Volante = x)
+                @Lista("Lubrificação", CatalogoMotor.Lubrificacoes, p.Bloco.Lubrificacao, x => p.Bloco.Lubrificacao = x)
+                @Lista("Arrefecimento", CatalogoMotor.Arrefecimentos, p.Bloco.Arrefecimento, x => p.Bloco.Arrefecimento = x)
+            </div>
+            <p class="mt-info">
+                <span><b>@Num(r.Litros * 1000, 0) cm³</b></span>
+                @if (r.RelacaoRl is double rl) { <span>Relação R/L <b>@Num(rl, 3)</b></span> }
+                @if (r.AlturaPistao is double h) { <span>Altura de compressão do pistão <b>@Num(h, 1) mm</b></span> }
+                <span>Pistão a <b>@Num(r.VelocidadePistao, 1) m/s</b> no corte</span>
+                @if (m.Ap) { <span class="muted">AP: curso de 77,4 (1.6), 86,4 (1.8) ou 92,8 mm (2.0); pistão de 81 ou 82,5; bloco baixo 220 mm com biela 144, bloco alto 236 mm com biela 159.</span> }
+            </p>
+            @{
+                var taxaCalc = SimuladorMotor.TaxaPelasMedidas(p.Bloco.Diametro ?? m.Diametro, p.Bloco.Curso ?? m.Curso, p.Bloco.CamaraCc, p.Bloco.JuntaMm, p.Bloco.PistaoCc, p.Bloco.DeckMm);
+            }
+            <h3 class="form-secao">Calcular a taxa pelas medidas</h3>
+            <div class="form-grid cols-4">
+                @Numero("Câmara do cabeçote (cm³)", p.Bloco.CamaraCc, null, x => p.Bloco.CamaraCc = x, 1, 5, 150)
+                @Numero("Junta prensada (mm)", p.Bloco.JuntaMm, 1.6, x => p.Bloco.JuntaMm = x, 2, 0, 6)
+                @Numero("Cava do pistão (cm³, cabeçudo = negativo)", p.Bloco.PistaoCc, 0, x => p.Bloco.PistaoCc = x, 1, -40, 60)
+                @Numero("Pistão abaixo da face (mm)", p.Bloco.DeckMm, 0, x => p.Bloco.DeckMm = x, 2, -3, 20)
+            </div>
+            @if (taxaCalc is double tc)
+            {
+                <div class="preview"><span>Taxa calculada: <b>@Num(tc, 2):1</b></span>
+                    @if (tc is >= 6 and <= 18) { <button type="button" class="btn sm" @onclick="() => Mudar(() => p.Bloco.Taxa = Math.Round(tc, 2))">Usar no projeto</button> }
+                    else { <span class="muted">fora do normal, confira as medidas</span> }</div>
+            }
+        </div>)
+
+        @* ---- Cabeçote ---- *@
+        @Secao("cabecote", "Cabeçote", Resumir(p.Cabecote.Tipo is null ? null : cab.Nome,
+            p.Cabecote.ValvulaAdm is null && p.Cabecote.ValvulaEsc is null ? null : $"válvulas {Num(p.Cabecote.ValvulaAdm ?? cab.Adm, 1)}/{Num(p.Cabecote.ValvulaEsc ?? cab.Esc, 1)}",
+            Nome(CatalogoMotor.Dutos, p.Cabecote.Dutos, "Dutos"), Nome(CatalogoMotor.Molas, p.Cabecote.Molas, "Molas")), @<div>
+            <div class="form-grid">
+                <label class="field full"><span>Cabeçote</span>
+                    <select value="@(p.Cabecote.Tipo ?? "")" @onchange="e => TrocarCabecote(p, Txt(e))">
+                        <option value="">@(m.Ap ? $"Original ({CatalogoMotor.CabecoteDe(m.Cabecote).Nome})" : "Original")</option>
+                        @foreach (var c in CatalogoMotor.Cabecotes.Where(c => c.Chave != m.Cabecote)) { <option value="@c.Chave">@c.Nome</option> }
+                    </select></label>
+            </div>
+            <div class="form-grid cols-4 mt-campos">
+                @Numero("Válvula de admissão (mm)", p.Cabecote.ValvulaAdm, cab.Adm, x => p.Cabecote.ValvulaAdm = x, 1, 20, 60)
+                @Numero("Válvula de escape (mm)", p.Cabecote.ValvulaEsc, cab.Esc, x => p.Cabecote.ValvulaEsc = x, 1, 18, 55)
+                @Lista("Dutos", CatalogoMotor.Dutos, p.Cabecote.Dutos, x => p.Cabecote.Dutos = x)
+                @Lista("Molas de válvula", CatalogoMotor.Molas, p.Cabecote.Molas, x => p.Cabecote.Molas = x)
+                @Lista("Tuchos", CatalogoMotor.Tuchos, p.Cabecote.Tuchos, x => p.Cabecote.Tuchos = x)
+            </div>
+            @if (m.Ap || p.Cabecote.Tipo is not null) { <p class="mt-info"><span class="muted">@cab.Dica</span></p> }
+        </div>)
+
+        @* ---- Comando ---- *@
+        @{ var cmd = CatalogoMotor.ComandoDe(p.Comando.Modelo); }
+        @Secao("comando", "Comando de válvulas", Resumir(cmd?.Nome ?? (p.Comando.DuracaoAdm is null && p.Comando.LevanteAdm is null ? null : "Sob medida"),
+            p.Comando.LevanteAdm is double la ? $"levante {Num(la, 1)} mm" : null, p.Comando.Enquadramento is double en ? $"polia {ComSinal(en, 1)}°" : null), @<div>
+            <div class="form-grid">
+                <label class="field full"><span>Comando</span>
+                    <select value="@(p.Comando.Modelo ?? "")" @onchange="e => TrocarComando(p, Txt(e))">
+                        <option value="">Original</option>
+                        @foreach (var c in CatalogoMotor.Comandos.Where(c => c.Grupo == cab.Grupo && c.Chave != refCmd.Chave))
+                        {
+                            <option value="@c.Chave">@c.Nome — levante @Num(c.LevAdm, 1) mm, lobe @Num(c.Lobe, 0)°@(c.Aprox ? " (aprox.)" : "")</option>
+                        }
+                    </select></label>
+            </div>
+            <div class="form-grid cols-4 mt-campos">
+                @Numero("Duração admissão (°)", p.Comando.DuracaoAdm, refCmd.DurAdm, x => p.Comando.DuracaoAdm = x, 0, 180, 360)
+                @Numero("Duração escape (°)", p.Comando.DuracaoEsc, refCmd.DurEsc, x => p.Comando.DuracaoEsc = x, 0, 180, 360)
+                @Numero("Levante admissão (mm)", p.Comando.LevanteAdm, refCmd.LevAdm, x => p.Comando.LevanteAdm = x, 2, 5, 18)
+                @Numero("Levante escape (mm)", p.Comando.LevanteEsc, refCmd.LevEsc, x => p.Comando.LevanteEsc = x, 2, 5, 18)
+                @Numero("Lobe center (°)", p.Comando.Lobe, refCmd.Lobe, x => p.Comando.Lobe = x, 1, 95, 125)
+                @Numero("Polia regulável (° de avanço)", p.Comando.Enquadramento, 0, x => p.Comando.Enquadramento = x, 1, -15, 15)
+            </div>
+            <p class="mt-info">
+                @{
+                    double da = p.Comando.DuracaoAdm ?? refCmd.DurAdm, de = p.Comando.DuracaoEsc ?? refCmd.DurEsc, lc = p.Comando.Lobe ?? refCmd.Lobe;
+                }
+                <span>Cruzamento <b>@Num((da + de) / 2 - 2 * lc, 0)°</b></span>
+                @if (cmd is not null) { <span>Tucho <b>@(cmd.Tucho == "mecanico" ? "mecânico" : "hidráulico")</b></span><span>@cmd.Uso</span> }
+                @if ((cmd ?? refCmd).Aprox) { <span class="muted">Valores de referência. Cada marca mede de um jeito: digite os do cartão do seu comando.</span> }
+            </p>
+        </div>)
+
+        @* ---- Admissão ---- *@
+        @Secao("admissao", "Admissão", Resumir(Nome(CatalogoMotor.Filtros, p.Admissao.Filtro, "Filtro"), Nome(CatalogoMotor.ColetoresAdmissao, p.Admissao.Coletor, "Coletor"),
+            p.Admissao.BorboletaMm is double bm ? $"borboleta {Num(bm, 0)} mm" : null), @<div>
+            <div class="form-grid cols-4">
+                @Lista("Filtro de ar", CatalogoMotor.Filtros, p.Admissao.Filtro, x => p.Admissao.Filtro = x)
+                @Lista("Coletor de admissão", CatalogoMotor.ColetoresAdmissao, p.Admissao.Coletor, x => p.Admissao.Coletor = x)
+                @Numero("Corpo de borboleta (mm)", p.Admissao.BorboletaMm, null, x => p.Admissao.BorboletaMm = x, 0, 25, 120)
+            </div>
+        </div>)
+
+        @* ---- Alimentação ---- *@
+        @{ var comb = CatalogoMotor.CombustivelDe(p.Alimentacao.Combustivel ?? m.Combustivel); }
+        @Secao("alimentacao", "Injeção, combustível e ignição", Resumir(Nome(CatalogoMotor.Sistemas, p.Alimentacao.Sistema), p.Alimentacao.Combustivel is null ? null : comb.Nome,
+            p.Alimentacao.BicoLbH is double lb ? $"bicos {Num(lb, 0)} lb/h" : null, Nome(CatalogoMotor.Ignicoes, p.Alimentacao.Ignicao)), @<div>
+            <div class="form-grid cols-4">
+                @Lista("Sistema", CatalogoMotor.Sistemas, p.Alimentacao.Sistema, x => p.Alimentacao.Sistema = x)
+                <label class="field"><span>Combustível</span>
+                    <select value="@(p.Alimentacao.Combustivel ?? "")" @onchange="e => Mudar(() => p.Alimentacao.Combustivel = Txt(e))">
+                        <option value="">Original (@CatalogoMotor.CombustivelDe(m.Combustivel).Nome.ToLowerInvariant())</option>
+                        @foreach (var c in CatalogoMotor.Combustiveis.Where(c => c.Chave != m.Combustivel)) { <option value="@c.Chave">@c.Nome</option> }
+                    </select></label>
+                @Numero("Quantidade de bicos", p.Alimentacao.Bicos, SimuladorMotor.BicoUnico(m, p) ? 1 : m.Cilindros, x => p.Alimentacao.Bicos = (int?)x, 0, 1, 24)
+                @Numero("Vazão de cada bico (lb/h)", p.Alimentacao.BicoLbH, null, x => p.Alimentacao.BicoLbH = x, 1, 5, 600)
+                @Numero("Bomba de combustível (L/h)", p.Alimentacao.BombaLh, null, x => p.Alimentacao.BombaLh = x, 0, 20, 2000)
+                @Lista("Ignição", CatalogoMotor.Ignicoes, p.Alimentacao.Ignicao, x => p.Alimentacao.Ignicao = x)
+            </div>
+            <p class="mt-info">
+                <span>De fábrica: <b>@(m.Sistema switch { "carburador" => "carburador", "monoponto" => "injeção monoponto (1 bico)", _ => "injeção multiponto" })</b></span>
+                @if (comb.Densidade > 0)
+                {
+                    <span>Para @Num(r.Cv, 0) cv com @comb.Nome.ToLowerInvariant(): bico de <b>@Num(Math.Ceiling(r.BicoLbH), 0) lb/h</b> (@Num(r.BicoLbH * 10.5, 0) cc/min) e bomba de <b>@Num(r.BombaLh, 0) L/h</b>, com 85% de abertura</span>
+                }
+                @if (r.CvDosBicos is double cb) { <span>Os bicos informados alimentam até <b>@Num(cb, 0) cv</b></span> }
+            </p>
+        </div>)
+
+        @* ---- Escape ---- *@
+        @Secao("escape", "Escape", Resumir(Nome(CatalogoMotor.ColetoresEscape, p.Escape.Coletor), Nome(CatalogoMotor.SistemasEscape, p.Escape.Sistema), p.Escape.Polegadas is double po ? $"{Num(po, 2)}\"" : null), @<div>
+            <div class="form-grid cols-4">
+                @Lista("Coletor de escape", CatalogoMotor.ColetoresEscape, p.Escape.Coletor, x => p.Escape.Coletor = x)
+                @Lista("Sistema", CatalogoMotor.SistemasEscape, p.Escape.Sistema, x => p.Escape.Sistema = x)
+                @Numero("Diâmetro do cano (polegadas)", p.Escape.Polegadas, null, x => p.Escape.Polegadas = x, 2, 1, 6)
+            </div>
+        </div>)
+
+        @* ---- Turbo ---- *@
+        @{
+            var s = p.Sobre;
+            var turboFab = s.Tipo is null && m.Turbina is not null;
+            var turb = CatalogoMotor.TurbinaDe(s.Turbina ?? m.Turbina);
+        }
+        @Secao("turbo", "Turbo ou compressor", Resumir(Nome(CatalogoMotor.TiposSobre, s.Tipo), s.Tipo == "turbo" ? $"fria .{(s.ArFria ?? 0) * 100:00} / quente .{(s.ArQuente ?? 0) * 100:00}" : null, s.Pressao is double pb ? $"{Num(pb, 2)} bar" : null), @<div>
+            <div class="form-grid">
+                <label class="field"><span>Tipo</span>
+                    <select value="@(s.Tipo ?? "")" @onchange="e => TrocarSobre(p, Txt(e))">
+                        @foreach (var o in CatalogoMotor.TiposSobre.Where(o => o.Chave != "aspirado" || m.Turbina is not null))
+                        {
+                            <option value="@o.Chave">@(o.Chave == "" ? (m.Turbina is null ? "Aspirado (original)" : $"Turbo original ({CatalogoMotor.TurbinaDe(m.Turbina)!.Nome})") : o.Nome)</option>
+                        }
+                    </select></label>
+                @if (s.Tipo == "turbo")
+                {
+                    <label class="field"><span>Turbina</span>
+                        <select value="@(s.Turbina ?? "")" @onchange="e => TrocarTurbina(p, Txt(e))">
+                            @foreach (var t in CatalogoMotor.Turbinas) { <option value="@t.Chave">@t.Nome</option> }
+                        </select></label>
+                }
+            </div>
+            @if (s.Tipo == "turbo" && turb is not null)
+            {
+                <div class="form-grid cols-4 mt-campos">
+                    @Numero("Caixa fria: A/R", s.ArFria, turb.ArFria, x => s.ArFria = x, 2, .2, 1.5)
+                    @Numero("Caixa fria: rotor, lado menor (mm)", s.RotorFrio, turb.RotorFrio, x => s.RotorFrio = x, 1, 25, 120)
+                    @Numero("Caixa quente: A/R", s.ArQuente, turb.ArQuente, x => s.ArQuente = x, 2, .2, 1.6)
+                    @Numero("Caixa quente: eixo, lado menor (mm)", s.RotorQuente, turb.RotorQuente, x => s.RotorQuente = x, 1, 25, 120)
+                    @Lista("Rotor", CatalogoMotor.Geracoes, s.Geracao ?? turb.Geracao, x => s.Geracao = x)
+                    @Lista("Mancal", CatalogoMotor.Mancais, s.Mancal ?? turb.Mancal, x => s.Mancal = x)
+                    @Lista("Coletor do turbo", CatalogoMotor.ColetoresTurbo, s.ColetorTurbo, x => s.ColetorTurbo = x)
+                    @Numero("Wastegate (mm)", s.WastegateMm, null, x => s.WastegateMm = x, 0, 15, 90)
+                </div>
+            }
+            @if (s.Tipo is "turbo" or "volumetrico" or "centrifugo" || turboFab)
+            {
+                <div class="form-grid cols-4 mt-campos">
+                    @Numero("Pressão (bar ≈ kg)", s.Pressao, turboFab ? m.Pressao : .8, x => s.Pressao = x, 2, .1, 5)
+                    @if (turboFab)
+                    {
+                        <label class="field"><span>Intercooler</span>
+                            <select value="@(s.Intercooler ?? "")" @onchange="e => Mudar(() => s.Intercooler = Txt(e))">
+                                <option value="">Original</option>
+                                @foreach (var o in CatalogoMotor.Intercoolers.Where(o => o.Chave is "grande" or "agua")) { <option value="@o.Chave">@o.Nome</option> }
+                            </select></label>
+                    }
+                    else { @Lista("Intercooler", CatalogoMotor.Intercoolers, s.Intercooler, x => s.Intercooler = x) }
+                    @Lista("Válvula de alívio", CatalogoMotor.Alivios, s.Alivio, x => s.Alivio = x)
+                </div>
+                <p class="mt-info">
+                    @if (r.RpmPressaoCheia is double ch) { <span>Pressão cheia perto de <b>@Num(Math.Round(ch / 50) * 50, 0) rpm</b></span> }
+                    @if (r.LimiteTurbina is double lt) { <span>As caixas passam ar para uns <b>@Num(lt, 0) cv</b></span> }
+                    @if (s.Tipo == "turbo") { <span class="muted">Caixa quente maior enche mais tarde e rende mais em alta; caixa fria e rotor maiores dão mais vazão.</span> }
+                </p>
+            }
+        </div>)
+
+        @* ---- Nitro ---- *@
+        @Secao("nitro", "Nitro", p.NitroCv is double nc ? $"Shot de {Num(nc, 0)} cv" : "Sem nitro", @<div>
+            <div class="form-grid cols-4">
+                @Numero("Shot (cv)", p.NitroCv, null, x => p.NitroCv = x, 0, 5, 1000)
+            </div>
+            <p class="mt-info"><span class="muted">Entra a partir de 2.500 a 3.000 rpm, só com o pé no fundo.</span></p>
+        </div>)
+
+        @* ---- Câmbio ---- *@
+        @{
+            var tr = p.Transmissao;
+            var cx = CatalogoMotor.CambioDe(tr.Cambio ?? r.Original.Cambio);
+            var marchas = tr.Marchas is { Count: > 0 } ? tr.Marchas : [.. cx.Marchas];
+        }
+        @Secao("cambio", "Câmbio, embreagem e pneus", Resumir(tr.Cambio is null ? null : cx.Nome, tr.Marchas is null ? null : "relações alteradas", tr.Diferencial is double df ? $"diferencial {Num(df, 2)}" : null,
+            Nome(CatalogoMotor.Engrenagens, tr.Engrenagens, "Engrenagens"), Nome(CatalogoMotor.Embreagens, tr.Embreagem, "Embreagem"), tr.Pneu), @<div>
+            <div class="form-grid">
+                <label class="field full"><span>Câmbio</span>
+                    <select value="@(tr.Cambio ?? "")" @onchange="e => Mudar(() => { tr.Cambio = Txt(e); tr.Marchas = null; tr.Diferencial = null; })">
+                        <option value="">Original (@CatalogoMotor.CambioDe(r.Original.Cambio).Nome)</option>
+                        @foreach (var c in CatalogoMotor.Cambios.Where(c => c.Chave != r.Original.Cambio)) { <option value="@c.Chave">@c.Nome</option> }
+                    </select></label>
+            </div>
+            <div class="mt-marchas mt-campos">
+                @for (var i = 0; i < marchas.Count; i++)
+                {
+                    var g = i;
+                    @Numero($"{g + 1}ª", tr.Marchas is { } tm && g < tm.Count ? tm[g] : null, marchas[g], x => MudarMarcha(tr, cx, g, x), 3, .3, 6)
+                }
+                @Numero("Diferencial", tr.Diferencial, cx.Diferencial, x => tr.Diferencial = x, 3, 1.5, 8)
+            </div>
+            <div class="mt-link-linha">
+                @if (marchas.Count < 7) { <button type="button" class="b-link mt-link" @onclick="() => Mudar(() => tr.Marchas = [.. marchas, Math.Round(marchas[^1] * .84, 2)])">Adicionar marcha</button> }
+                @if (marchas.Count > 3) { <button type="button" class="b-link mt-link" @onclick="() => Mudar(() => tr.Marchas = [.. marchas.SkipLast(1)])">Tirar a última</button> }
+            </div>
+            <div class="form-grid cols-4 mt-campos">
+                @Lista("Engrenagens", CatalogoMotor.Engrenagens, tr.Engrenagens, x => tr.Engrenagens = x)
+                @Lista("Embreagem", CatalogoMotor.Embreagens, tr.Embreagem, x => tr.Embreagem = x)
+                @Lista("Diferencial / bloqueio", CatalogoMotor.Bloqueios, tr.Bloqueio, x => tr.Bloqueio = x)
+                @Lista("Tipo de pneu", CatalogoMotor.TiposPneu, tr.TipoPneu, x => tr.TipoPneu = x)
+                <label class="field" @key="@($"pneu{_rev}")"><span>Medida do pneu</span>
+                    <input maxlength="14" placeholder="@SimuladorMotor.PneuPadrao" value="@tr.Pneu" @onchange="e => MudarPneu(tr, Txt(e))"></label>
+                @Numero("Peso do carro (kg)", tr.PesoKg, Veiculo.Ficha?.PesoKg, x => tr.PesoKg = x, 0, 301, 5000)
+            </div>
+            @if (r.Desempenho is { } des)
+            {
+                <p class="mt-info"><span>No corte (@Num(r.Corte, 0) rpm):</span>
+                    @for (var i = 0; i < des.VelocidadePorMarcha.Count; i++) { <span>@(i + 1)ª <b>@Num(des.VelocidadePorMarcha[i], 0) km/h</b></span> }</p>
+            }
+            @if (cx.Dica is not null) { <p class="mt-info"><span class="muted">@cx.Dica</span></p> }
+        </div>)
+
+        <section class="card">
+            <label class="field"><span>Anotações do projeto</span>
+                <textarea rows="3" maxlength="2000" placeholder="Marcas, preços, quem vai montar..." value="@p.Obs" @onchange="e => Mudar(() => p.Obs = Txt(e))"></textarea></label>
+        </section>
+    </div>
+
+    <aside class="mt-lado">
+        <section class="card">
+            <div class="b-cab"><span class="b-ic" style="--c:@cor">@Icones.Balanca</span>Quanto cada parte rende</div>
+            @if (r.Etapas.Count == 0)
+            {
+                <p class="b-vazio">Troque uma peça para ver o ganho ou a perda.</p>
+            }
+            else
+            {
+                <table class="tabela-limpa mt-etapas">
+                    <thead><tr><th></th><th class="num">cv</th><th class="num">kgfm</th></tr></thead>
+                    <tbody>
+                        <tr><td>Original</td><td class="num">@Num(r.CvOriginal, 0)</td><td class="num">@Num(r.TorqueOriginal, 1)</td></tr>
+                        @foreach (var e in r.Etapas)
+                        {
+                            <tr><td>@e.Nome</td><td class="num @Sinal(e.Cv, .05)">@ComSinal(e.Cv, 1)</td><td class="num @Sinal(e.Torque, .05)">@ComSinal(e.Torque, 1)</td></tr>
+                        }
+                        <tr class="mt-total"><td>Projeto</td><td class="num">@Num(r.Cv, 0)</td><td class="num">@Num(r.Torque, 1)</td></tr>
+                    </tbody>
+                </table>
+            }
+        </section>
+        <section class="card">
+            <div class="b-cab"><span class="b-ic" style="--c:#FF9500">@Icones.Info</span>Pontos de atenção</div>
+            @if (r.Avisos.Count == 0)
+            {
+                <p class="b-vazio">Nada a apontar nesta receita.</p>
+            }
+            @foreach (var a in r.Avisos)
+            {
+                <div class="mt-aviso">
+                    <span class="badge @(a.Nivel switch { NivelAviso.Critico => "critical", NivelAviso.Atencao => "warning", _ => "" })">@(a.Nivel switch { NivelAviso.Critico => "Crítico", NivelAviso.Atencao => "Atenção", _ => "Saiba" })</span>
+                    <b>@a.Titulo</b>
+                    <p>@a.Texto</p>
+                </div>
+            }
+        </section>
+    </aside>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Veiculo Veiculo { get; set; } = default!;
+
+    /// <summary>Pediu para completar potência e torque na aba Veículos.</summary>
+    [Parameter] public EventCallback AbrirFicha { get; set; }
+
+    // Projeto aberto de cada veículo e partes abertas, mantidos enquanto o app estiver aberto
+    private static readonly Dictionary<string, string> _abertos = [];
+    private static readonly HashSet<string> _partes = ["motor"];
+    private static bool _verTorque;
+
+    private DialogoTexto _pergunta = default!;
+    private int _rev; // recria o campo quando o texto digitado é recusado
+
+    private List<ProjetoMotor> Projetos => Veiculo.Projetos ?? [];
+    private ProjetoMotor? Atual => Projetos.FirstOrDefault(p => p.Id == _abertos.GetValueOrDefault(Veiculo.Id)) ?? Projetos.FirstOrDefault();
+    private bool FichaCompleta => Veiculo.Ficha is { PotenciaCv: > 0, TorqueKgfm: > 0 };
+
+    // ---- Projetos ----
+
+    private async Task Novo()
+    {
+        if (await _pergunta.Perguntar("Novo projeto", "Nome do projeto", $"Projeto {Projetos.Count + 1}") is { Length: > 0 } nome) Adicionar(new ProjetoMotor { Nome = nome });
+    }
+
+    private void Duplicar()
+    {
+        if (Atual is not { } p) return;
+        var copia = JsonSerializer.Deserialize<ProjetoMotor>(JsonSerializer.Serialize(p))!;
+        copia.Nome = $"{p.Nome} (cópia)";
+        Adicionar(copia);
+    }
+
+    private void Adicionar(ProjetoMotor p)
+    {
+        p.Id = ArmazenamentoService.NovoId();
+        (Veiculo.Projetos ??= []).Add(p);
+        _abertos[Veiculo.Id] = p.Id;
+        Store.Salvar();
+    }
+
+    private async Task Renomear()
+    {
+        if (Atual is not { } p) return;
+        if (await _pergunta.Perguntar("Renomear projeto", "Nome do projeto", p.Nome) is { Length: > 0 } nome) Mudar(() => p.Nome = nome);
+    }
+
+    private async Task Excluir()
+    {
+        if (Atual is not { } p || !await Dialogo.Confirmar($"Excluir o projeto \"{p.Nome}\"?\nAs peças escolhidas nele serão perdidas.")) return;
+        Veiculo.Projetos?.RemoveAll(x => x.Id == p.Id);
+        Store.Salvar();
+        Toast.Ok("Projeto excluído.");
+    }
+
+    // ---- Mudanças nas peças ----
+
+    private void Mudar(Action mudar)
+    {
+        mudar();
+        Store.Salvar();
+    }
+
+    private static string? Txt(ChangeEventArgs e) => string.IsNullOrWhiteSpace(e.Value?.ToString()) ? null : e.Value!.ToString()!.Trim();
+
+    // Outro motor: as medidas, o cabeçote e o comando eram do anterior
+    private void ZerarMedidas(ProjetoMotor p)
+    {
+        var b = p.Bloco;
+        b.Diametro = b.Curso = b.Biela = b.Altura = b.Taxa = b.CamaraCc = b.JuntaMm = b.PistaoCc = b.DeckMm = null;
+        p.Cabecote = new();
+        p.Comando = new();
+        p.Corte = p.MotorCv = p.MotorTorque = null;
+        if (p.Sobre.Tipo is null or "aspirado") p.Sobre = new();
+    }
+
+    private void TrocarOriginal(ProjetoMotor p, string? chave) => Mudar(() =>
+    {
+        p.MotorOriginal = chave;
+        if (p.Motor == chave) p.Motor = null;
+        if (p.Motor is null) ZerarMedidas(p);
+    });
+
+    private void TrocarMotor(ProjetoMotor p, string? chave) => Mudar(() =>
+    {
+        p.Motor = chave;
+        ZerarMedidas(p);
+    });
+
+    private void TrocarCabecote(ProjetoMotor p, string? chave) => Mudar(() =>
+    {
+        p.Cabecote.Tipo = chave;
+        p.Cabecote.ValvulaAdm = p.Cabecote.ValvulaEsc = null;
+        p.Comando = new(); // o comando é de cada cabeçote
+    });
+
+    private void TrocarComando(ProjetoMotor p, string? chave) => Mudar(() =>
+    {
+        var c = CatalogoMotor.ComandoDe(chave);
+        p.Comando = c is null ? new() : new()
+        {
+            Modelo = c.Chave, DuracaoAdm = c.DurAdm, DuracaoEsc = c.DurEsc, LevanteAdm = c.LevAdm, LevanteEsc = c.LevEsc, Lobe = c.Lobe,
+            Enquadramento = p.Comando.Enquadramento,
+        };
+    });
+
+    private void TrocarSobre(ProjetoMotor p, string? tipo)
+    {
+        if (tipo == "turbo") p.Sobre = new() { Tipo = tipo, Pressao = .8, Intercooler = "pequeno", Alivio = "espirro" };
+        else p.Sobre = new() { Tipo = tipo, Pressao = tipo is "volumetrico" or "centrifugo" ? .5 : null };
+        if (tipo == "turbo") TrocarTurbina(p, "t42_48");
+        else Store.Salvar();
+    }
+
+    private void TrocarTurbina(ProjetoMotor p, string? chave) => Mudar(() =>
+    {
+        if (CatalogoMotor.TurbinaDe(chave) is not { } t) return;
+        var s = p.Sobre;
+        (s.Turbina, s.RotorFrio, s.ArFria, s.RotorQuente, s.ArQuente, s.Geracao, s.Mancal) = (t.Chave, t.RotorFrio, t.ArFria, t.RotorQuente, t.ArQuente, t.Geracao, t.Mancal);
+    });
+
+    private static void MudarMarcha(PecasTransmissao tr, CambioBase cx, int g, double? valor)
+    {
+        var lista = tr.Marchas is { Count: > 0 } l ? l : [.. cx.Marchas];
+        lista[g] = valor ?? (g < cx.Marchas.Length ? cx.Marchas[g] : lista[g]);
+        tr.Marchas = lista.SequenceEqual(cx.Marchas) ? null : lista;
+    }
+
+    private void MudarPneu(PecasTransmissao tr, string? medida)
+    {
+        if (medida is not null && SimuladorMotor.RaioPneu(medida) is null)
+        {
+            Toast.Erro("Medida de pneu inválida. Use o formato 195/50 R15.");
+            _rev++;
+            return;
+        }
+        Mudar(() => tr.Pneu = medida);
+    }
+
+    // ---- Pedaços da tela ----
+
+    private RenderFragment Secao(string chave, string titulo, string resumo, RenderFragment corpo)
+    {
+        var aberta = _partes.Contains(chave);
+        return @<section class="card mt-secao @(aberta ? "aberta" : "")">
+            <button type="button" class="mt-cab" aria-expanded="@(aberta ? "true" : "false")" @onclick="() => { if (!_partes.Remove(chave)) _partes.Add(chave); }">
+                <span><b>@titulo</b><small>@resumo</small></span>@Icones.Subir
+            </button>
+            @if (aberta) { <div class="mt-corpo">@corpo</div> }
+        </section>;
+    }
+
+    private RenderFragment Lista(string rotulo, OpcaoPeca[] opcoes, string? valor, Action<string?> mudar) =>
+        @<label class="field" title="@opcoes.FirstOrDefault(o => o.Chave == (valor ?? ""))?.Dica"><span>@rotulo</span>
+            <select value="@(valor ?? "")" @onchange="e => Mudar(() => mudar(Txt(e)))">
+                @foreach (var o in opcoes) { <option value="@o.Chave">@o.Nome</option> }
+            </select></label>;
+
+    /// <summary>Campo numérico: vazio = original (mostrado apagado). Fora da faixa, avisa e desfaz.</summary>
+    private RenderFragment Numero(string rotulo, double? valor, double? original, Action<double?> mudar, int casas, double min, double max) =>
+        @<label class="field" @key="@($"{rotulo}{_rev}")"><span>@rotulo</span>
+            <input inputmode="@(min < 0 ? "text" : "decimal")" placeholder="@(original is null ? "opcional" : InVal(original, casas))" value="@InVal(valor, casas)" @onchange="e => MudarNumero(rotulo, Txt(e), mudar, casas, min, max)"></label>;
+
+    private void MudarNumero(string rotulo, string? texto, Action<double?> mudar, int casas, double min, double max)
+    {
+        var v = Pf(texto);
+        if (texto is not null && (v is null || v < min || v > max))
+        {
+            Toast.Erro($"{rotulo}: use um valor de {Num(min, min % 1 == 0 ? 0 : 1)} a {Num(max, max % 1 == 0 ? 0 : 1)}.");
+            _rev++;
+            return;
+        }
+        Mudar(() => mudar(v is double x ? Math.Round(x, casas) : null));
+    }
+
+    private static RenderFragment OpcoesMotor(string? menos) => __builder =>
+    {
+        foreach (var g in CatalogoMotor.Motores.Where(x => x.Chave != menos).GroupBy(x => x.Grupo))
+        {
+            <optgroup label="@g.Key">
+                @foreach (var x in g) { <option value="@x.Chave">@x.Nome — @Num(x.Cv, 0) cv</option> }
+            </optgroup>
+        }
+        if (menos != CatalogoMotor.Outro) { <option value="@CatalogoMotor.Outro">Outro motor</option> }
+    };
+
+    private static RenderFragment Diferenca(double d, double original, string unidade, int casas) =>
+        @<span class="cv-delta @Sinal(d, casas == 0 ? .5 : .05)">@(Math.Abs(d) < (casas == 0 ? .5 : .05) ? "igual ao original" : $"{ComSinal(d, casas)} {unidade} ({ComSinal(d / original * 100, 0)}%)")</span>;
+
+    private static string Sinal(double d, double minimo) => d >= minimo ? "bom" : d <= -minimo ? "ruim" : "";
+
+    // "Forjados" sozinho não diz de quê: a peça vai na frente
+    private static string? Nome(OpcaoPeca[] opcoes, string? chave, string? peca = null) =>
+        chave is null || opcoes.FirstOrDefault(o => o.Chave == chave) is not { } o ? null
+        : peca is null || o.Nome.StartsWith(peca[..4], StringComparison.OrdinalIgnoreCase) ? o.Nome : $"{peca}: {char.ToLower(o.Nome[0])}{o.Nome[1..]}";
+
+    private static string Resumir(params string?[] partes) => partes.Any(x => x is not null) ? string.Join(" · ", partes.Where(x => x is not null)) : "Original";
+}
